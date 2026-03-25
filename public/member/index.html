@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Rishyanth Samudrala" />
+  <title>CamWatch — Member</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d14;
+      --surface: #13131c;
+      --surface2: #1a1a25;
+      --border: #252535;
+      --accent: #a78bfa;
+      --accent2: #60a5fa;
+      --green: #34d399;
+      --danger: #f87171;
+      --text: #e8e8f0;
+      --muted: #6b6b88;
+      --mono: 'DM Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at 30% 20%, rgba(167,139,250,0.07) 0%, transparent 60%),
+                  radial-gradient(ellipse at 70% 80%, rgba(96,165,250,0.05) 0%, transparent 60%);
+      pointer-events: none;
+    }
+
+    .card {
+      position: relative;
+      z-index: 1;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2.5rem;
+      width: 100%;
+      max-width: 480px;
+      text-align: center;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 2rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .logo-dot {
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      margin-bottom: 0.5rem;
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-family: var(--mono);
+      margin-bottom: 2rem;
+    }
+
+    /* Name input step */
+    #step-name input {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 0.9rem 1.2rem;
+      outline: none;
+      text-align: center;
+      transition: border-color 0.2s;
+      margin-bottom: 1rem;
+    }
+    #step-name input:focus { border-color: var(--accent); }
+    #step-name input::placeholder { color: var(--muted); font-weight: 400; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 0.85rem 1.5rem;
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      letter-spacing: 0.01em;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn.stop {
+      background: var(--danger);
+      margin-top: 1rem;
+    }
+
+    /* Camera view */
+    #step-camera { display: none; }
+
+    .video-container {
+      position: relative;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 16/9;
+      margin-bottom: 1.5rem;
+    }
+
+    #my-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transform: scaleX(-1); /* mirror for selfie view */
+    }
+
+    .cam-off-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+      color: var(--muted);
+    }
+
+    .cam-off-overlay span:first-child { font-size: 2.5rem; opacity: 0.3; }
+
+    .stream-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 1rem;
+      justify-content: center;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: all 0.3s;
+    }
+
+    .status-dot.live {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.3); }
+    }
+
+    /* Error / invalid */
+    #step-error {
+      display: none;
+      color: var(--danger);
+    }
+
+    #step-error .big-icon { font-size: 3rem; margin-bottom: 1rem; }
+
+    /* Loading */
+    #step-loading { display: none; }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 1rem;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .cam-toggle-row {
+      display: flex;
+      gap: 0.75rem;
+    }
+
+    .cam-toggle-row .btn { flex: 1; }
+
+    .camera-picker {
+      width: 100%;
+      margin-bottom: 1rem;
+      text-align: left;
+    }
+
+    .camera-picker label.camera-label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .camera-picker select.camera-select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%236b6b88' viewBox='0 0 16 16'%3E%3Cpath d='M8 11L3 6h10l-5 5z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.75rem center;
+      padding-right: 2rem;
+    }
+
+    .camera-picker select.camera-select:focus {
+      border-color: var(--accent);
+    }
+
+    .camera-picker select.camera-select:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .site-brand {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+      text-align: center;
+      margin-top: 1.25rem;
+      max-width: 480px;
+      width: 100%;
+    }
+
+    .connection-stats {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      text-align: left;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      line-height: 1.45;
+      color: var(--muted);
+    }
+
+    .connection-stats-title {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 0.55rem;
+    }
+
+    .cs-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.35rem 0.65rem;
+      margin-bottom: 0.4rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cs-row:last-child {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .cs-label {
+      color: var(--text);
+      font-weight: 600;
+      min-width: 5.5rem;
+    }
+
+    .cs-pill {
+      display: inline-block;
+      padding: 0.12rem 0.45rem;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 500;
+    }
+
+    .cs-pill.ok { background: rgba(52, 211, 153, 0.15); color: var(--green); }
+    .cs-pill.warn { background: rgba(251, 191, 36, 0.12); color: #fbbf24; }
+    .cs-pill.bad { background: rgba(248, 113, 113, 0.15); color: var(--danger); }
+
+    .cs-bitrate {
+      color: var(--accent2);
+      font-weight: 500;
+    }
+
+    .cs-meta {
+      color: var(--muted);
+      font-size: 0.68rem;
+    }
+
+    .cs-total {
+      margin-top: 0.55rem;
+      padding-top: 0.55rem;
+      border-top: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <div class="logo"><div class="logo-dot"></div>CamWatch</div>
+
+  <!-- Loading -->
+  <div id="step-loading">
+    <div class="spinner"></div>
+    <p style="color:var(--muted);font-family:var(--mono);font-size:0.8rem">Validating your link…</p>
+  </div>
+
+  <!-- Error -->
+  <div id="step-error">
+    <div class="big-icon">⛔</div>
+    <h1>Invalid Link</h1>
+    <p class="subtitle">This invite link is invalid or has expired.<br />Please ask for a new one.</p>
+  </div>
+
+  <!-- Step 1: Name -->
+  <div id="step-name">
+    <h1>You're Invited</h1>
+    <p class="subtitle">Enter your name to join the session</p>
+    <input type="text" id="member-name" placeholder="Your name" maxlength="40" />
+    <button class="btn" onclick="joinSession()">Join Session →</button>
+  </div>
+
+  <!-- Step 2: Camera -->
+  <div id="step-camera">
+    <h1 id="hello-name">Hello!</h1>
+    <p class="subtitle">You're connected to the admin session</p>
+
+    <div class="video-container">
+      <video id="my-video" autoplay playsinline muted></video>
+      <div class="cam-off-overlay" id="cam-off-overlay">
+        <span>📷</span>
+        <span>Camera is off</span>
+      </div>
+    </div>
+
+    <div class="stream-status">
+      <div class="status-dot" id="stream-dot"></div>
+      <span id="stream-label">Camera off — admin cannot see you</span>
+    </div>
+
+    <div id="connection-stats" class="connection-stats" style="display:none" aria-live="polite">
+      <div class="connection-stats-title">Connection and upload</div>
+      <div id="connection-stats-body"></div>
+    </div>
+
+    <div class="camera-picker" id="camera-picker-wrap" style="display:none">
+      <label class="camera-label" for="camera-select">Camera</label>
+      <select id="camera-select" class="camera-select" disabled aria-label="Choose camera">
+        <option value="">Loading…</option>
+      </select>
+    </div>
+
+    <div class="cam-toggle-row">
+      <button class="btn" id="start-cam-btn" onclick="startCamera()">📷 Turn On Camera</button>
+      <button class="btn stop" id="stop-cam-btn" onclick="stopCamera()" style="display:none">⏹ Stop Camera</button>
+    </div>
+  </div>
+</div>
+
+<p class="site-brand">Developed by Rishyanth Samudrala</p>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('token');
+
+  let socket;
+  /** Lightweight client to receive session-wide bulk updates before/without main member socket. */
+  let sessionNotifySocket = null;
+  let localStream;
+  let pcControl = null;
+  let pcWall = null;
+  let cachedHasWallViewer = false;
+  let memberName = '';
+  let cameraActive = false;
+  /** @type {string|null} picked from #camera-select */
+  let selectedVideoDeviceId = null;
+  let statsPollTimer = null;
+  /** Bytes sample for bitrate: control / wall */
+  const statsLastSample = {
+    control: { bytes: null, t: null },
+    wall: { bytes: null, t: null }
+  };
+
+  const ICE_SERVERS = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
+    ]
+  };
+
+  function applyValidateToUI(data) {
+    const sub = document.querySelector('#step-name .subtitle');
+    const nameInput = document.getElementById('member-name');
+    if (data.assignedName) {
+      nameInput.value = data.assignedName;
+      if (sub) {
+        const place =
+          data.team != null && data.player != null
+            ? `${data.teamLabel || `Team ${data.team}`} · Player ${data.player}`
+            : data.slot != null
+              ? `Invite #${data.slot}`
+              : 'this invite';
+        sub.textContent =
+          data.slot != null || data.team != null
+            ? `${place} — your organizer assigned the name above (you can change it before joining).`
+            : `Your organizer assigned the name above (you can change it before joining).`;
+      }
+    } else if (sub) {
+      if (data.team != null && data.player != null && data.slot != null) {
+        const tl = data.teamLabel || `Team ${data.team}`;
+        sub.textContent = `You are ${tl} · Player ${data.player} (invite #${data.slot}) — enter your name to join`;
+      } else if (data.slot != null) {
+        sub.textContent = `You are invite #${data.slot} — enter your name to join`;
+      }
+    }
+  }
+
+  function connectSessionNotify() {
+    if (sessionNotifySocket) return;
+    sessionNotifySocket = io();
+    sessionNotifySocket.on('session:bulk-state', () => {
+      void refreshMemberValidate();
+    });
+  }
+
+  async function refreshMemberValidate() {
+    if (!token) return;
+    try {
+      const res = await fetch(`/api/validate-token?token=${encodeURIComponent(token)}`);
+      const data = await res.json();
+      if (!data.valid) {
+        const onCamera = document.getElementById('step-camera').style.display === 'block';
+        if (onCamera) {
+          stopCamera();
+          if (socket) {
+            try {
+              socket.disconnect();
+            } catch (_) {}
+            socket = null;
+          }
+        }
+        show('step-error');
+        return;
+      }
+      applyValidateToUI(data);
+    } catch (e) {
+      console.warn('refreshMemberValidate', e);
+    }
+  }
+
+  // Validate token on load
+  window.addEventListener('DOMContentLoaded', async () => {
+    show('step-loading');
+    if (!token) { show('step-error'); return; }
+
+    const res = await fetch(`/api/validate-token?token=${encodeURIComponent(token)}`);
+    const data = await res.json();
+
+    if (!data.valid) { show('step-error'); return; }
+    applyValidateToUI(data);
+    connectSessionNotify();
+    show('step-name');
+    document.getElementById('member-name').focus();
+  });
+
+  document.getElementById('member-name').addEventListener('keydown', e => {
+    if (e.key === 'Enter') joinSession();
+  });
+
+  document.getElementById('camera-select').addEventListener('change', () => {
+    switchVideoDevice();
+  });
+
+  function joinSession() {
+    const name = document.getElementById('member-name').value.trim() || 'Anonymous';
+    memberName = name;
+    document.getElementById('hello-name').textContent = `Hello, ${name}!`;
+
+    show('step-camera');
+    connectSocket();
+    loadCameraDevices();
+    if (navigator.mediaDevices?.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', loadCameraDevices);
+    }
+  }
+
+  /** Keep 16:9 for every camera; deviceId-only lets phones pick 4:3 back-camera defaults. */
+  const VIDEO_16_9_BASE = {
+    aspectRatio: { ideal: 16 / 9 },
+    width: { ideal: 1920, min: 640 },
+    height: { ideal: 1080, min: 360 }
+  };
+
+  /** Burst re-apply of sender params so bitrate doesn’t crawl up for many seconds after connect. */
+  const senderBitrateBurstTimers = new WeakMap();
+
+  function clearSenderBitrateBurst(pc) {
+    const id = senderBitrateBurstTimers.get(pc);
+    if (id) clearInterval(id);
+    senderBitrateBurstTimers.delete(pc);
+  }
+
+  /**
+   * WebRTC often starts low then ramps (TWCC). We set a high ceiling + optional floor and
+   * re-apply for a few seconds after connect so multiview/solo get full quality immediately
+   * on good links (CPU/network can still limit actual rate).
+   */
+  function wirePcSenderQualityBoost(pc) {
+    if (!pc) return;
+    const startBurst = () => {
+      clearSenderBitrateBurst(pc);
+      let n = 0;
+      const id = setInterval(() => {
+        n += 1;
+        void applyPreferredVideoSendEncoding(pc);
+        if (n >= 35) {
+          clearInterval(id);
+          senderBitrateBurstTimers.delete(pc);
+        }
+      }, 180);
+      senderBitrateBurstTimers.set(pc, id);
+    };
+
+    pc.addEventListener('connectionstatechange', () => {
+      const st = pc.connectionState;
+      if (st === 'connected') {
+        void applyPreferredVideoSendEncoding(pc);
+        startBurst();
+      } else if (st === 'closed' || st === 'failed' || st === 'disconnected') {
+        clearSenderBitrateBurst(pc);
+      }
+    });
+    pc.addEventListener('iceconnectionstatechange', () => {
+      const ice = pc.iceConnectionState;
+      if (ice === 'connected' || ice === 'completed') {
+        void applyPreferredVideoSendEncoding(pc);
+      }
+    });
+  }
+
+  async function applyPreferredVideoSendEncoding(pc) {
+    if (!pc || pc.signalingState === 'closed') return;
+    const MAX_MAIN = 4_000_000;
+    const MIN_MAIN = 2_000_000;
+
+    try {
+      const senders = pc.getSenders().filter((s) => s.track && s.track.kind === 'video');
+      for (const sender of senders) {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) {
+          params.encodings = [{ active: true }];
+        }
+        const encs = params.encodings;
+
+        if (encs.length === 1) {
+          encs[0].active = encs[0].active !== false;
+          encs[0].maxBitrate = MAX_MAIN;
+          encs[0].scaleResolutionDownBy = 1;
+          encs[0].minBitrate = MIN_MAIN;
+        } else {
+          encs.forEach((enc) => {
+            enc.active = enc.active !== false;
+            const full =
+              enc.scaleResolutionDownBy == null || Number(enc.scaleResolutionDownBy) <= 1;
+            enc.maxBitrate = Math.max(enc.maxBitrate || 0, full ? MAX_MAIN : 1_500_000);
+          });
+        }
+        if ('degradationPreference' in params) {
+          params.degradationPreference = 'maintain-resolution';
+        }
+
+        try {
+          await sender.setParameters(params);
+        } catch (e) {
+          if (encs.length === 1) {
+            delete encs[0].minBitrate;
+            try {
+              await sender.setParameters(params);
+            } catch (e2) {
+              console.warn('applyPreferredVideoSendEncoding', e2);
+            }
+          } else {
+            console.warn('applyPreferredVideoSendEncoding', e);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('applyPreferredVideoSendEncoding', e);
+    }
+  }
+
+  function getVideoConstraints() {
+    const video = { ...VIDEO_16_9_BASE };
+    if (selectedVideoDeviceId) {
+      video.deviceId = { exact: selectedVideoDeviceId };
+    } else {
+      video.facingMode = 'user';
+    }
+    return video;
+  }
+
+  async function getUserMediaVideoWithFallback(audio) {
+    const tryConstraints = async (video) => {
+      if (audio) {
+        return navigator.mediaDevices.getUserMedia({ audio: true, video });
+      }
+      return navigator.mediaDevices.getUserMedia({ audio: false, video });
+    };
+
+    try {
+      return await tryConstraints(getVideoConstraints());
+    } catch (e) {
+      if (
+        e.name === 'OverconstrainedError' ||
+        e.name === 'ConstraintNotSatisfiedError'
+      ) {
+        const fallback = selectedVideoDeviceId
+          ? { deviceId: { exact: selectedVideoDeviceId } }
+          : { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 } };
+        return await tryConstraints(fallback);
+      }
+      throw e;
+    }
+  }
+
+  async function loadCameraDevices() {
+    const wrap = document.getElementById('camera-picker-wrap');
+    const sel = document.getElementById('camera-select');
+    if (!navigator.mediaDevices?.enumerateDevices || !sel) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const videos = devices.filter((d) => d.kind === 'videoinput');
+      const keep = sel.value;
+      sel.innerHTML = '';
+      videos.forEach((d, i) => {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label || `Camera ${i + 1}`;
+        sel.appendChild(opt);
+      });
+      if (videos.length === 0) {
+        sel.innerHTML = '<option value="">No camera found</option>';
+        sel.disabled = true;
+        wrap.style.display = 'none';
+        return;
+      }
+      if (selectedVideoDeviceId && [...sel.options].some((o) => o.value === selectedVideoDeviceId)) {
+        sel.value = selectedVideoDeviceId;
+      } else if (keep && [...sel.options].some((o) => o.value === keep)) {
+        sel.value = keep;
+      } else if (localStream) {
+        const cur = localStream.getVideoTracks()[0]?.getSettings?.()?.deviceId;
+        if (cur && [...sel.options].some((o) => o.value === cur)) sel.value = cur;
+      }
+      sel.disabled = false;
+      wrap.style.display = videos.length > 1 ? 'block' : 'none';
+    } catch (e) {
+      console.warn('enumerateDevices', e);
+    }
+  }
+
+  async function switchVideoDevice() {
+    const sel = document.getElementById('camera-select');
+    if (!sel) return;
+    selectedVideoDeviceId = sel.value || null;
+    if (!cameraActive || !localStream) return;
+    try {
+      const newStream = await getUserMediaVideoWithFallback(false);
+      const newVid = newStream.getVideoTracks()[0];
+      try {
+        await newVid.applyConstraints({
+          aspectRatio: { ideal: 16 / 9 },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 }
+        });
+      } catch (_) {}
+      localStream.getVideoTracks().forEach((t) => {
+        t.stop();
+        localStream.removeTrack(t);
+      });
+      localStream.addTrack(newVid);
+      const videoEl = document.getElementById('my-video');
+      videoEl.srcObject = localStream;
+
+      const pcs = [pcControl, pcWall].filter(Boolean);
+      let replaced = false;
+      for (const pc of pcs) {
+        const sender = pc.getSenders().find((s) => s.track && s.track.kind === 'video');
+        if (sender && typeof sender.replaceTrack === 'function') {
+          await sender.replaceTrack(newVid);
+          replaced = true;
+        }
+      }
+      if (!replaced && pcs.length) {
+        await createPeerAndOffer();
+      }
+      await loadCameraDevices();
+    } catch (err) {
+      alert('Could not switch camera: ' + err.message);
+      await loadCameraDevices();
+    }
+  }
+
+  function connectSocket() {
+    socket = io();
+
+    socket.on('connect', () => {
+      socket.emit('member:join', { token, name: memberName });
+    });
+
+    socket.on('member:joined', () => {
+      console.log('Joined session successfully');
+    });
+
+    socket.on('member:error', ({ message }) => {
+      alert('Error: ' + message);
+    });
+
+    socket.on('viewer:request-offer', async ({ hasWallViewer } = {}) => {
+      cachedHasWallViewer = hasWallViewer === true;
+      if (cameraActive && localStream) {
+        await createPeerAndOffer();
+      }
+    });
+
+    // Admin sends offer to set up WebRTC receive from us
+    socket.on('webrtc:offer', async ({ offer }) => {
+      await handleAdminOffer(offer);
+    });
+
+    socket.on('webrtc:answer', async ({ answer, branch }) => {
+      const pc = branch === 'wall' ? pcWall : pcControl;
+      if (pc && pc.signalingState !== 'closed') {
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(answer));
+          await applyPreferredVideoSendEncoding(pc);
+        } catch (e) {
+          console.warn('webrtc:answer', e);
+        }
+      }
+    });
+
+    socket.on('webrtc:ice-candidate', ({ candidate, branch }) => {
+      if (!candidate) return;
+      const pc = branch === 'wall' ? pcWall : pcControl;
+      if (pc) {
+        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.warn);
+      }
+    });
+  }
+
+  async function startCamera() {
+    const sel = document.getElementById('camera-select');
+    if (sel && sel.value) selectedVideoDeviceId = sel.value;
+
+    try {
+      localStream = await getUserMediaVideoWithFallback(true);
+
+      const video = document.getElementById('my-video');
+      video.srcObject = localStream;
+      try {
+        const vt = localStream.getVideoTracks()[0];
+        if (vt) {
+          await vt.applyConstraints({
+            aspectRatio: { ideal: 16 / 9 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          });
+        }
+      } catch (_) {}
+
+      document.getElementById('cam-off-overlay').style.display = 'none';
+
+      document.getElementById('start-cam-btn').style.display = 'none';
+      document.getElementById('stop-cam-btn').style.display = 'inline-flex';
+
+      document.getElementById('stream-dot').classList.add('live');
+      document.getElementById('stream-label').textContent = '🔴 Streaming — admin can see you';
+
+      cameraActive = true;
+      socket.emit('member:camera-toggle', { token, active: true });
+
+      await loadCameraDevices();
+
+      // Create peer connection and send offer
+      await createPeerAndOffer();
+      startStatsPolling();
+
+    } catch (err) {
+      alert('Could not access camera: ' + err.message);
+    }
+  }
+
+  async function createPeerAndOffer() {
+    if (!localStream) return;
+
+    resetStatsSamples();
+
+    if (pcControl) {
+      try { pcControl.close(); } catch (_) {}
+      pcControl = null;
+    }
+    if (pcWall) {
+      try { pcWall.close(); } catch (_) {}
+      pcWall = null;
+    }
+
+    const addTracks = (pc) => {
+      localStream.getTracks().forEach((track) => pc.addTrack(track, localStream));
+    };
+
+    pcControl = new RTCPeerConnection(ICE_SERVERS);
+    wirePcSenderQualityBoost(pcControl);
+    pcControl.onicecandidate = ({ candidate }) => {
+      if (candidate) {
+        socket.emit('webrtc:ice-candidate', { token, candidate, branch: 'control' });
+      }
+    };
+    addTracks(pcControl);
+    const offerC = await pcControl.createOffer();
+    await pcControl.setLocalDescription(offerC);
+    await applyPreferredVideoSendEncoding(pcControl);
+    socket.emit('webrtc:offer', { token, offer: offerC, branch: 'control' });
+
+    if (cachedHasWallViewer) {
+      pcWall = new RTCPeerConnection(ICE_SERVERS);
+      wirePcSenderQualityBoost(pcWall);
+      pcWall.onicecandidate = ({ candidate }) => {
+        if (candidate) {
+          socket.emit('webrtc:ice-candidate', { token, candidate, branch: 'wall' });
+        }
+      };
+      addTracks(pcWall);
+      const offerW = await pcWall.createOffer();
+      await pcWall.setLocalDescription(offerW);
+      await applyPreferredVideoSendEncoding(pcWall);
+      socket.emit('webrtc:offer', { token, offer: offerW, branch: 'wall' });
+    }
+  }
+
+  async function handleAdminOffer(offer) {
+    if (!localStream) return;
+
+    if (!pcControl || pcControl.signalingState === 'closed') {
+      pcControl = new RTCPeerConnection(ICE_SERVERS);
+      wirePcSenderQualityBoost(pcControl);
+      pcControl.onicecandidate = ({ candidate }) => {
+        if (candidate) socket.emit('webrtc:ice-candidate', { token, candidate, branch: 'control' });
+      };
+      localStream.getTracks().forEach((t) => pcControl.addTrack(t, localStream));
+    }
+
+    await pcControl.setRemoteDescription(new RTCSessionDescription(offer));
+    const answer = await pcControl.createAnswer();
+    await pcControl.setLocalDescription(answer);
+    await applyPreferredVideoSendEncoding(pcControl);
+    socket.emit('webrtc:answer', { targetSocketId: null, answer, branch: 'control' });
+  }
+
+  function resetStatsSamples() {
+    statsLastSample.control = { bytes: null, t: null };
+    statsLastSample.wall = { bytes: null, t: null };
+  }
+
+  function formatBitrate(bps) {
+    if (bps == null || !Number.isFinite(bps) || bps < 8) return '—';
+    if (bps >= 1e6) return (bps / 1e6).toFixed(2) + ' Mbps';
+    if (bps >= 1e3) return Math.round(bps / 1e3) + ' kbps';
+    return Math.round(bps) + ' bps';
+  }
+
+  function pillClassForIce(ice) {
+    if (ice === 'connected' || ice === 'completed') return 'ok';
+    if (ice === 'checking' || ice === 'new') return 'warn';
+    return 'bad';
+  }
+
+  function pillClassForConn(conn) {
+    if (conn === 'connected') return 'ok';
+    if (conn === 'connecting') return 'warn';
+    return 'bad';
+  }
+
+  function summarizeVideoOutbound(pc) {
+    if (!pc) {
+      return Promise.resolve({ bytes: 0, frameWidth: null, frameHeight: null, fps: null });
+    }
+    return pc
+      .getStats()
+      .then((stats) => {
+        let bytes = 0;
+        let frameWidth = null;
+        let frameHeight = null;
+        let fps = null;
+        stats.forEach((r) => {
+          if (r.type === 'outbound-rtp' && r.kind === 'video') {
+            if (r.bytesSent != null) bytes += r.bytesSent;
+            if (r.frameWidth != null) frameWidth = r.frameWidth;
+            if (r.frameHeight != null) frameHeight = r.frameHeight;
+            if (r.framesPerSecond != null && Number.isFinite(r.framesPerSecond)) {
+              fps = r.framesPerSecond;
+            }
+          }
+        });
+        return { bytes, frameWidth, frameHeight, fps };
+      })
+      .catch(() => ({ bytes: 0, frameWidth: null, frameHeight: null, fps: null }));
+  }
+
+  async function updateConnectionStatsOnce() {
+    const wrap = document.getElementById('connection-stats');
+    const body = document.getElementById('connection-stats-body');
+    if (!wrap || !body || !cameraActive) return;
+
+    const now = performance.now();
+    const rows = [];
+    let totalBps = 0;
+
+    async function addRow(label, pc, key) {
+      if (!pc) {
+        rows.push(
+          `<div class="cs-row"><span class="cs-label">${label}</span><span class="cs-meta">Not connected yet</span></div>`
+        );
+        return;
+      }
+      const ice = pc.iceConnectionState;
+      const conn = pc.connectionState;
+      const iceCls = pillClassForIce(ice);
+      const connCls = pillClassForConn(conn);
+      const v = await summarizeVideoOutbound(pc);
+      const prev = statsLastSample[key];
+      let bps = null;
+      if (prev && prev.bytes != null && prev.t != null && v.bytes != null) {
+        const dt = (now - prev.t) / 1000;
+        const d = v.bytes - prev.bytes;
+        if (dt > 0.15 && d >= 0) {
+          bps = (d * 8) / dt;
+          totalBps += bps;
+        }
+      }
+      statsLastSample[key] = { bytes: v.bytes, t: now };
+
+      const detail =
+        v.frameWidth && v.frameHeight
+          ? `<span class="cs-meta">${v.frameWidth}×${v.frameHeight}${
+              v.fps != null ? ` · ~${Math.round(v.fps)} fps` : ''
+            }</span>`
+          : '';
+
+      rows.push(
+        `<div class="cs-row"><span class="cs-label">${label}</span>` +
+          `<span class="cs-pill ${iceCls}">ICE ${ice}</span>` +
+          `<span class="cs-pill ${connCls}">${conn}</span>` +
+          `<span class="cs-bitrate">↑ ${formatBitrate(bps)}</span>${detail ? ' ' + detail : ''}</div>`
+      );
+    }
+
+    await addRow('Admin', pcControl, 'control');
+    if (cachedHasWallViewer) {
+      await addRow('Multiview', pcWall, 'wall');
+    } else {
+      rows.push(
+        `<div class="cs-row"><span class="cs-label">Multiview</span><span class="cs-meta">No viewer — this second stream is off (saves upload)</span></div>`
+      );
+    }
+
+    body.innerHTML =
+      rows.join('') +
+      `<div class="cs-total">Total video upload ≈ ${formatBitrate(totalBps)}</div>`;
+  }
+
+  function startStatsPolling() {
+    stopStatsPolling(false);
+    resetStatsSamples();
+    const wrap = document.getElementById('connection-stats');
+    if (wrap) wrap.style.display = 'block';
+    void updateConnectionStatsOnce();
+    statsPollTimer = setInterval(() => void updateConnectionStatsOnce(), 1000);
+  }
+
+  function stopStatsPolling(hidePanel) {
+    if (statsPollTimer) {
+      clearInterval(statsPollTimer);
+      statsPollTimer = null;
+    }
+    resetStatsSamples();
+    if (hidePanel !== false) {
+      const wrap = document.getElementById('connection-stats');
+      const body = document.getElementById('connection-stats-body');
+      if (wrap) wrap.style.display = 'none';
+      if (body) body.innerHTML = '';
+    }
+  }
+
+  function stopCamera() {
+    stopStatsPolling(true);
+    if (localStream) {
+      localStream.getTracks().forEach((t) => t.stop());
+      localStream = null;
+    }
+    if (pcControl) {
+      try { pcControl.close(); } catch (_) {}
+      pcControl = null;
+    }
+    if (pcWall) {
+      try { pcWall.close(); } catch (_) {}
+      pcWall = null;
+    }
+
+    const video = document.getElementById('my-video');
+    video.srcObject = null;
+    document.getElementById('cam-off-overlay').style.display = 'flex';
+    document.getElementById('start-cam-btn').style.display = 'inline-flex';
+    document.getElementById('stop-cam-btn').style.display = 'none';
+    document.getElementById('stream-dot').classList.remove('live');
+    document.getElementById('stream-label').textContent = 'Camera off — admin cannot see you';
+
+    cameraActive = false;
+    socket.emit('member:camera-toggle', { token, active: false });
+  }
+
+  function show(stepId) {
+    ['step-loading', 'step-error', 'step-name', 'step-camera'].forEach(id => {
+      document.getElementById(id).style.display = id === stepId ? 'block' : 'none';
+    });
+  }
+</script>
+</body>
+</html>

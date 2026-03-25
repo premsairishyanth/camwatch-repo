@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+player-auto/node_modules/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & debug
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+*.sublime-*
+
+# Duplicate / backup tree (not part of app source)
+mnt/
+
+# Build output (optional — uncomment if you prefer CI-only builds)
+# public/player-auto/assets/

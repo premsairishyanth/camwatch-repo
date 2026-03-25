@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Rishyanth Samudrala" />
+  <title>Team director</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #0c0c10; color: #e8e8ec; font-family: system-ui, Segoe UI, sans-serif; }
+    body { display: flex; flex-direction: column; min-height: 100vh; }
+    header {
+      flex-shrink: 0;
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid #2a2a32;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    h1 { margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: 0.02em; }
+    .sub { font-size: 0.75rem; color: #888; max-width: 36rem; line-height: 1.35; }
+    #auth-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    #auth-bar input[type="password"] {
+      background: #1a1a22;
+      border: 1px solid #3a3a44;
+      color: #eee;
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      width: 10rem;
+    }
+    button.go {
+      background: #8b5cf6;
+      border: none;
+      color: #fff;
+      padding: 0.4rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button.go:hover { filter: brightness(1.08); }
+    #status { font-size: 0.75rem; color: #6b7280; font-family: ui-monospace, monospace; }
+    #grid-wrap {
+      flex: 1;
+      min-height: 0;
+      padding: 0.5rem;
+      display: flex;
+      flex-direction: column;
+    }
+    #grid {
+      flex: 1;
+      display: grid;
+      gap: 8px;
+      min-height: 0;
+    }
+    .team-btn {
+      min-height: 48px;
+      min-width: 0;
+      border: 2px solid #3f3f4a;
+      border-radius: 10px;
+      background: linear-gradient(180deg, #1e1e28 0%, #16161c 100%);
+      color: #e8e8ec;
+      font-size: clamp(0.75rem, 1.6vw, 1rem);
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.35rem 0.5rem;
+      line-height: 1.25;
+      transition: border-color 0.12s, box-shadow 0.12s;
+    }
+    .team-btn:hover { border-color: #a78bfa; }
+    .team-btn.active {
+      border-color: #22c55e;
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+      background: linear-gradient(180deg, #1a2e22 0%, #142018 100%);
+    }
+    .team-btn .small { display: block; font-size: 0.68em; font-weight: 500; color: #9ca3af; margin-top: 0.2rem; }
+    #empty {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b7280;
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 2rem;
+    }
+    .site-footer {
+      flex-shrink: 0;
+      padding: 0.5rem 1rem 0.85rem;
+      border-top: 1px solid #2a2a32;
+      text-align: center;
+    }
+    .site-brand {
+      margin: 0;
+      font-size: 0.68rem;
+      color: #6b7280;
+      font-family: ui-monospace, monospace;
+      letter-spacing: 0.02em;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Team director</h1>
+      <p class="sub">Tap a team to show <strong>all players in that team</strong> on the <strong>team switch view</strong> page (grid, full viewport). Generate team links in Control Room first.</p>
+    </div>
+    <div id="auth-bar">
+      <input type="password" id="pw" placeholder="Admin password" autocomplete="current-password" />
+      <button type="button" class="go" id="connect-btn">Connect</button>
+      <span id="status">Disconnected</span>
+    </div>
+  </header>
+  <div id="grid-wrap">
+    <div id="empty">Enter the admin password and click Connect.</div>
+    <div id="grid" style="display:none"></div>
+  </div>
+
+  <footer class="site-footer" role="contentinfo">
+    <p class="site-brand">Developed by Rishyanth Samudrala · CamWatch</p>
+  </footer>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let socket;
+    let adminSecret = '';
+    /** @type {number|null} */
+    let selectedTeam = null;
+    /** @type {Array<{team:number,label:string}>} */
+    let teams = [];
+
+    function setStatus(t) {
+      document.getElementById('status').textContent = t;
+    }
+
+    function gridDims(n) {
+      if (n <= 0) return { cols: 1, rows: 1 };
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      return { cols, rows };
+    }
+
+    function renderGrid() {
+      const empty = document.getElementById('empty');
+      const grid = document.getElementById('grid');
+      if (!teams.length) {
+        empty.style.display = 'flex';
+        grid.style.display = 'none';
+        empty.textContent = 'No bulk session. Generate team links in Control Room, then reload this page.';
+        return;
+      }
+      empty.style.display = 'none';
+      grid.style.display = 'grid';
+      const { cols, rows } = gridDims(teams.length);
+      grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+      grid.innerHTML = '';
+      teams.forEach((t) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'team-btn' + (selectedTeam === t.team ? ' active' : '');
+        btn.dataset.team = String(t.team);
+        const main = document.createElement('span');
+        main.textContent = t.label;
+        const small = document.createElement('span');
+        small.className = 'small';
+        small.textContent = 'Team ' + t.team;
+        btn.appendChild(main);
+        btn.appendChild(small);
+        btn.addEventListener('click', () => selectTeam(t.team));
+        grid.appendChild(btn);
+      });
+    }
+
+    function selectTeam(teamNum) {
+      if (!socket || !socket.connected) return;
+      selectedTeam = teamNum;
+      socket.emit('teamboard:set-focus', { team: teamNum });
+      document.querySelectorAll('.team-btn').forEach((b) => {
+        b.classList.toggle('active', parseInt(b.dataset.team, 10) === teamNum);
+      });
+    }
+
+    function initSocket() {
+      socket = io({ transports: ['websocket', 'polling'], upgrade: true });
+      socket.on('connect', () => {
+        setStatus('Connected');
+        socket.emit('admin:join', { adminSecret });
+      });
+      socket.on('admin:auth-ok', () => {
+        setStatus('Live — tap a team');
+        socket.emit('admin:request-member-offers');
+      });
+      socket.on('admin:auth-fail', () => {
+        setStatus('Auth failed');
+      });
+      socket.on('disconnect', () => setStatus('Disconnected'));
+      socket.on('session:bulk-state', () => {
+        void loadSession();
+      });
+    }
+
+    async function loadSession() {
+      const res = await fetch(
+        '/api/bulk-session-info?adminSecret=' + encodeURIComponent(adminSecret)
+      );
+      if (!res.ok) {
+        document.getElementById('empty').style.display = 'flex';
+        document.getElementById('grid').style.display = 'none';
+        document.getElementById('empty').textContent =
+          res.status === 401
+            ? 'Unauthorized. Check the admin password.'
+            : 'Could not load session.';
+        return;
+      }
+      const info = await res.json();
+      if (!info.active || !info.teamCount || info.teamCount < 1) {
+        teams = [];
+        renderGrid();
+        return;
+      }
+      const labels = Array.isArray(info.teamLabels) ? info.teamLabels : [];
+      teams = [];
+      for (let i = 1; i <= info.teamCount; i++) {
+        teams.push({
+          team: i,
+          label: labels[i - 1] || `Team ${i}`
+        });
+      }
+      renderGrid();
+    }
+
+    async function connect() {
+      adminSecret = document.getElementById('pw').value.trim() || 'admin123';
+      if (!adminSecret) {
+        setStatus('Enter password');
+        return;
+      }
+      if (socket) {
+        try {
+          socket.disconnect();
+        } catch (_) {}
+      }
+      initSocket();
+      await loadSession();
+    }
+
+    document.getElementById('connect-btn').addEventListener('click', connect);
+    document.getElementById('pw').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') connect();
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const qSecret = params.get('secret');
+    if (qSecret) {
+      document.getElementById('pw').value = qSecret;
+    }
+  </script>
+</body>
+</html>

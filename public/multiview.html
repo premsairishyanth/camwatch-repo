@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Rishyanth Samudrala" />
+  <title>Multiview</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; background: #000; }
+    body { overflow-x: hidden; overflow-y: auto; }
+    #wall {
+      display: grid;
+      width: 100%;
+      min-height: 100vh;
+      gap: 0;
+      padding: 0;
+      background: #000;
+      box-sizing: border-box;
+      align-content: start;
+      justify-content: center;
+      grid-auto-rows: auto;
+    }
+    .cell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      min-width: 0;
+      border: 2px solid #fff;
+      background: #000;
+      overflow: hidden;
+    }
+    /* Match member preview: same 16:9 box + cover crop (not contain pillarboxing) */
+    .cell video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      background: #000;
+    }
+    .cw-brand-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 0.3rem 0.5rem;
+      text-align: center;
+      font-family: ui-monospace, monospace;
+      font-size: 0.62rem;
+      color: rgba(255, 255, 255, 0.32);
+      pointer-events: none;
+      z-index: 10;
+      letter-spacing: 0.03em;
+    }
+  </style>
+</head>
+<body>
+  <div id="wall" aria-hidden="true"></div>
+  <div class="cw-brand-bar" aria-hidden="true">Developed by Rishyanth Samudrala</div>
+
+  <script src="__CAMWATCH_MAIN_ORIGIN__/socket.io/socket.io.js"></script>
+  <script>
+    const MAIN_ORIGIN = '__CAMWATCH_MAIN_ORIGIN__';
+    let socket;
+    let adminSecret = '';
+    let bulkLayout = false;
+    const peers = {};
+    const pendingMemberIce = {};
+    let started = false;
+
+    function tokenSel(token) {
+      const s = String(token).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      return `[data-token="${s}"]`;
+    }
+
+    const ICE_SERVERS = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+
+    function gridDims(n) {
+      if (n <= 0) return { cols: 1, rows: 1 };
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      return { cols, rows };
+    }
+
+    function reflow() {
+      const wall = document.getElementById('wall');
+      const n = wall.querySelectorAll('.cell').length;
+      if (n === 0) return;
+      const { cols } = gridDims(n);
+      wall.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      wall.style.gridTemplateRows = 'none';
+      wall.style.gridAutoRows = 'auto';
+    }
+
+    function ensureCell(token) {
+      if (document.querySelector(`${tokenSel(token)}.cell`)) return;
+      const wall = document.getElementById('wall');
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.token = token;
+      const v = document.createElement('video');
+      v.setAttribute('autoplay', '');
+      v.setAttribute('playsinline', '');
+      v.muted = true;
+      cell.appendChild(v);
+      wall.appendChild(cell);
+      reflow();
+    }
+
+    function clearVideo(token) {
+      const video = document.querySelector(`${tokenSel(token)} video`);
+      if (video) video.srcObject = null;
+    }
+
+    function removeCell(token) {
+      const el = document.querySelector(`${tokenSel(token)}.cell`);
+      if (el) el.remove();
+      reflow();
+    }
+
+    function stopReceiving(token) {
+      clearVideo(token);
+      if (peers[token]) {
+        try { peers[token].pc.close(); } catch (_) {}
+        delete peers[token];
+      }
+      delete pendingMemberIce[token];
+    }
+
+    async function handleOffer(token, memberSocketId, offer) {
+      if (peers[token]) {
+        try { peers[token].pc.close(); } catch (_) {}
+        delete peers[token];
+      }
+
+      const pc = new RTCPeerConnection(ICE_SERVERS);
+      peers[token] = { pc, memberSocketId };
+
+      pc.onicecandidate = ({ candidate }) => {
+        if (candidate) {
+          socket.emit('webrtc:ice-candidate', {
+            targetSocketId: memberSocketId,
+            candidate,
+            branch: 'wall'
+          });
+        }
+      };
+
+      pc.ontrack = (event) => {
+        const video = document.querySelector(`${tokenSel(token)} video`);
+        const stream = event.streams[0] || (event.track ? new MediaStream([event.track]) : null);
+        if (video && stream) {
+          video.srcObject = stream;
+          video.play().catch(() => {});
+        }
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      const queued = pendingMemberIce[token];
+      if (queued && queued.length) {
+        for (const c of queued) {
+          await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+        }
+        delete pendingMemberIce[token];
+      }
+
+      socket.emit('webrtc:answer', { targetSocketId: memberSocketId, answer, branch: 'wall' });
+    }
+
+    function initSocket() {
+      socket = io(MAIN_ORIGIN, {
+        transports: ['websocket', 'polling'],
+        upgrade: true
+      });
+
+      socket.on('connect', () => {
+        socket.emit('admin:join', { adminSecret, wall: true });
+      });
+
+      socket.on('admin:auth-ok', () => {
+        socket.emit('admin:request-member-offers');
+      });
+
+      socket.on('admin:auth-fail', () => {
+        document.getElementById('wall').innerHTML =
+          '<div style="color:#888;font-family:monospace;padding:2rem;text-align:center">Admin auth failed. Use <code>?secret=…</code> if the server password is not the default.</div>';
+        started = false;
+      });
+
+      socket.on('admin:members', (members) => {
+        if (!bulkLayout) {
+          members.forEach((m) => {
+            ensureCell(m.token);
+          });
+          reflow();
+        }
+      });
+
+      socket.on('admin:member-joined', ({ token }) => {
+        if (!bulkLayout) ensureCell(token);
+      });
+
+      socket.on('admin:member-left', ({ token }) => {
+        stopReceiving(token);
+        if (bulkLayout) {
+          clearVideo(token);
+        } else {
+          removeCell(token);
+        }
+      });
+
+      socket.on('admin:camera-toggle', ({ token, active }) => {
+        if (!active) stopReceiving(token);
+      });
+
+      socket.on('webrtc:offer', async ({ token, socketId, offer, branch }) => {
+        if (branch === 'control') return;
+        await handleOffer(token, socketId, offer);
+      });
+
+      socket.on('webrtc:ice-candidate', ({ token, socketId, candidate, branch }) => {
+        if (!candidate || branch === 'control') return;
+        if (peers[token]) {
+          peers[token].pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.warn);
+        } else {
+          if (!pendingMemberIce[token]) pendingMemberIce[token] = [];
+          pendingMemberIce[token].push(candidate);
+        }
+      });
+
+      socket.on('session:bulk-state', (payload) => {
+        if (!payload || !payload.active || !payload.slots || !payload.slots.length) {
+          bulkLayout = false;
+          document.getElementById('wall').innerHTML = '';
+          Object.keys(peers).forEach((t) => stopReceiving(t));
+          reflow();
+          return;
+        }
+        bulkLayout = true;
+        const wall = document.getElementById('wall');
+        wall.innerHTML = '';
+        Object.keys(peers).forEach((t) => stopReceiving(t));
+        payload.slots.forEach((s) => ensureCell(s.token));
+        reflow();
+      });
+    }
+
+    async function start() {
+      if (started) return;
+      const params = new URLSearchParams(window.location.search);
+      adminSecret = (params.get('secret') || 'admin123').trim();
+      if (!adminSecret) return;
+
+      const res = await fetch(
+        MAIN_ORIGIN + '/api/bulk-session-info?adminSecret=' + encodeURIComponent(adminSecret)
+      );
+      if (!res.ok) {
+        document.getElementById('wall').innerHTML =
+          '<div style="color:#888;font-family:monospace;padding:2rem;text-align:center">Could not load session (unauthorized). Add <code>?secret=YOUR_ADMIN_PASSWORD</code> to the URL.</div>';
+        return;
+      }
+      const info = await res.json();
+
+      const wall = document.getElementById('wall');
+      wall.innerHTML = '';
+
+      if (info.active && info.slots && info.slots.length) {
+        bulkLayout = true;
+        info.slots.forEach((s) => {
+          ensureCell(s.token);
+        });
+      } else {
+        bulkLayout = false;
+      }
+
+      reflow();
+      started = true;
+      initSocket();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      start();
+    });
+  </script>
+</body>
+</html>

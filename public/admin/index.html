@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Rishyanth Samudrala" />
+  <title>CamWatch — Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #111118;
+      --surface2: #18181f;
+      --border: #2a2a35;
+      --accent: #00e5ff;
+      --accent2: #7c3aed;
+      --danger: #ff3b5c;
+      --green: #00ff88;
+      --text: #e8e8f0;
+      --muted: #6b6b80;
+      --mono: 'DM Mono', monospace;
+      --sans: 'Syne', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Grid noise background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(10,10,15,0.85);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      min-height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .header-brand {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      flex: 1;
+      text-align: center;
+      min-width: 0;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-icon {
+      width: 28px;
+      height: 28px;
+      background: var(--accent);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+      margin-right: 6px;
+      transition: background 0.3s;
+    }
+    .status-dot.connected { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+    .status-label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    /* Auth gate */
+    #auth-gate {
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .auth-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem;
+      width: 340px;
+      text-align: center;
+    }
+
+    .auth-box h2 {
+      font-size: 1.4rem;
+      font-weight: 800;
+      margin-bottom: 0.4rem;
+    }
+
+    .auth-box p {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 1.5rem;
+    }
+
+    input[type="password"], input[type="text"], input[type="number"] {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.9rem;
+      padding: 0.7rem 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="number"].bulk-count-input {
+      width: 7rem;
+      flex-shrink: 0;
+    }
+    input:focus { border-color: var(--accent); }
+
+    .links-scroll {
+      max-height: 320px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface2);
+      margin-top: 0.75rem;
+      padding: 0.35rem 0;
+    }
+
+    .link-slot-block {
+      padding: 0.6rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .link-slot-block:last-child {
+      border-bottom: none;
+    }
+
+    .link-slot-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.35rem;
+    }
+
+    .slot-label {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .link-url {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+      word-break: break-all;
+      line-height: 1.35;
+    }
+
+    .pair-textarea {
+      width: 100%;
+      min-height: 180px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 0.75rem 1rem;
+      resize: vertical;
+      outline: none;
+      line-height: 1.45;
+    }
+    .pair-textarea:focus { border-color: var(--accent); }
+
+    .pair-field label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 0.4rem;
+    }
+
+    .pair-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+
+    .pair-warn {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--danger);
+      margin-bottom: 0.75rem;
+    }
+
+    .pair-result {
+      margin-top: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface2);
+      max-height: 420px;
+      overflow-y: auto;
+    }
+
+    .pair-row-out {
+      display: grid;
+      grid-template-columns: minmax(100px, 1fr) auto 2fr;
+      gap: 0.75rem;
+      align-items: start;
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .pair-row-out:last-child { border-bottom: none; }
+
+    .pair-name-tag {
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--accent);
+      word-break: break-word;
+    }
+
+    .pair-row-out .link-url {
+      font-size: 0.68rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: 8px;
+      padding: 0.7rem 1.4rem;
+      font-family: var(--sans);
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      letter-spacing: 0.02em;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { transform: scale(0.97); }
+    .btn.secondary {
+      background: var(--surface2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn.danger { background: var(--danger); color: #fff; }
+    .btn.full { width: 100%; justify-content: center; margin-top: 0.8rem; }
+
+    .auth-error {
+      color: var(--danger);
+      font-size: 0.8rem;
+      margin-top: 0.6rem;
+      font-family: var(--mono);
+      display: none;
+    }
+
+    /* Main layout */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+
+    .page-title {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      margin-bottom: 0.3rem;
+    }
+
+    .page-subtitle {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      margin-bottom: 2rem;
+    }
+
+    /* Link generator */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .panel-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+      margin-bottom: 1rem;
+    }
+
+    .link-row {
+      display: flex;
+      gap: 0.8rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .generated-link {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.7rem 1rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--accent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Members grid */
+    .members-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+
+    .member-count {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.25rem 0.75rem;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      color: var(--accent);
+    }
+
+    #feeds-root.team-layout .team-feeds-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1rem;
+    }
+
+    #feeds-root.legacy-flat {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .team-block {
+      margin-bottom: 2rem;
+    }
+
+    .team-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .team-block-label {
+      margin-bottom: 0.75rem !important;
+    }
+
+    .feed-card.feed-slot {
+      border-style: dashed;
+      border-color: var(--border);
+    }
+
+    .feed-card.feed-slot .feed-meta {
+      color: var(--muted);
+    }
+
+    .slot-status {
+      font-family: var(--mono);
+      font-size: 0.62rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .slot-status.waiting { color: var(--muted); }
+    .slot-status.live { color: var(--green); }
+
+    .team-names-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.5rem 0.75rem;
+      align-items: center;
+      max-width: 560px;
+    }
+
+    .team-names-grid label {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .team-names-grid input {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.55rem;
+      font-size: 0.85rem;
+      color: var(--text);
+      min-width: 0;
+    }
+
+    .feed-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      transition: border-color 0.3s;
+      animation: slideIn 0.35s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .feed-card.live { border-color: var(--green); box-shadow: 0 0 20px rgba(0,255,136,0.08); }
+
+    .feed-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.9rem 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .member-name {
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+
+    .feed-meta {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .live-badge {
+      background: var(--danger);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.08em;
+      display: none;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .live-badge::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #fff;
+      animation: blink 1s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.2; }
+    }
+
+    .live-badge.visible { display: flex; }
+
+    .video-wrap {
+      position: relative;
+      background: #000;
+      aspect-ratio: 16/9;
+      overflow: hidden;
+    }
+
+    .video-wrap video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .video-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-family: var(--mono);
+    }
+
+    .video-placeholder .cam-icon {
+      font-size: 2rem;
+      opacity: 0.3;
+    }
+
+    .feed-footer {
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .token-id {
+      font-family: var(--mono);
+      font-size: 0.65rem;
+      color: var(--muted);
+    }
+
+    /* Empty state */
+    #feeds-root > #empty-state {
+      padding: 4rem;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    #empty-state .big-icon { font-size: 3rem; margin-bottom: 1rem; opacity: 0.3; }
+    #empty-state h3 { font-size: 1rem; margin-bottom: 0.4rem; color: var(--text); }
+    #empty-state p { font-size: 0.8rem; font-family: var(--mono); }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 2rem;
+      right: 2rem;
+      background: var(--surface);
+      border: 1px solid var(--accent);
+      border-radius: 8px;
+      padding: 0.75rem 1.2rem;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--accent);
+      z-index: 999;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s, transform 0.2s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    .site-footer {
+      position: relative;
+      z-index: 1;
+      padding: 1.25rem 2rem 2rem;
+      text-align: center;
+      border-top: 1px solid var(--border);
+      margin-top: 1.5rem;
+    }
+    .site-brand {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+      margin: 0;
+    }
+    .auth-box .site-brand {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Auth Gate -->
+<div id="auth-gate">
+  <div class="auth-box">
+    <div style="font-size:2rem;margin-bottom:0.8rem">🎥</div>
+    <h2>CamWatch Admin</h2>
+    <p>Enter your admin password to continue</p>
+    <p style="font-size:0.72rem;color:var(--muted);margin:-0.25rem 0 0.5rem;font-family:var(--mono)">Dev default: <strong style="color:var(--accent)">admin123</strong> (same as API checks)</p>
+    <input type="password" id="admin-password" placeholder="admin password" />
+    <p class="auth-error" id="auth-error">Incorrect password. Try again.</p>
+    <button class="btn full" onclick="authenticate()">Enter Admin Panel</button>
+    <p class="site-brand">Developed by Rishyanth Samudrala</p>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🎥</div>
+    <span>CamWatch</span>
+  </div>
+  <div class="header-brand" aria-hidden="true">Rishyanth Samudrala</div>
+  <div>
+    <span class="status-dot" id="conn-dot"></span>
+    <span class="status-label" id="conn-label">Connecting…</span>
+  </div>
+</header>
+
+<main>
+  <div class="page-title">Control Room</div>
+  <div class="page-subtitle" id="session-time">Waiting for connection…</div>
+  <div class="page-subtitle" style="margin-top:0.35rem">
+    <a id="multiview-link" href="/multiview" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem">Fullscreen video wall (no labels)</a>
+  </div>
+  <div class="page-subtitle" style="margin-top:0.35rem">
+    <span style="font-family:var(--mono);font-size:0.72rem;color:var(--muted)">Director (pick → fullscreen):</span>
+    <a id="switch-control-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem;margin-left:0.35rem">Control page</a>
+    <span style="color:var(--muted);font-size:0.75rem" aria-hidden="true"> · </span>
+    <a id="switch-view-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem">Switch view</a>
+  </div>
+  <div class="page-subtitle" style="margin-top:0.35rem">
+    <span style="font-family:var(--mono);font-size:0.72rem;color:var(--muted)">Team director (team → grid):</span>
+    <a id="team-control-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem;margin-left:0.35rem">Team control</a>
+    <span style="color:var(--muted);font-size:0.75rem" aria-hidden="true"> · </span>
+    <a id="team-switch-view-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem">Team switch view</a>
+  </div>
+  <div class="page-subtitle" style="margin-top:0.35rem">
+    <span style="font-family:var(--mono);font-size:0.72rem;color:var(--muted)">React — auto switch by API name:</span>
+    <a id="player-auto-react-link" href="#" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-family:var(--mono);font-size:0.78rem;margin-left:0.35rem">Player auto (React)</a>
+  </div>
+
+  <!-- Team grid links -->
+  <div class="panel">
+    <div class="panel-title">Team invite links</div>
+    <p style="color:var(--muted);font-size:0.8rem;margin-bottom:1rem;font-family:var(--mono)">Set <strong style="color:var(--text)">teams</strong> and <strong style="color:var(--text)">players per team</strong> (e.g. 2 × 4 = 8 links). Click <strong style="color:var(--text)">Generate team links</strong> to apply or resize: each <strong style="color:var(--text)">Team · Player</strong> seat keeps the same invite URL when it still exists; new seats get new links. Live feeds below show one slot per player so you can see who joined and who is still waiting.</p>
+    <div class="link-row" style="align-items:center;flex-wrap:wrap">
+      <label for="team-count" style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);white-space:nowrap">Teams</label>
+      <input type="number" id="team-count" class="bulk-count-input" min="1" max="64" value="2" />
+      <label for="players-per-team" style="font-family:var(--mono);font-size:0.75rem;color:var(--muted);white-space:nowrap">Players / team</label>
+      <input type="number" id="players-per-team" class="bulk-count-input" min="1" max="64" value="4" />
+      <button type="button" class="btn" onclick="generateBulkLinks()">Generate team links</button>
+    </div>
+    <p id="team-link-total" class="team-total-preview" style="margin-top:0.75rem;font-family:var(--mono);font-size:0.78rem;color:var(--accent)">Total: <strong id="team-link-total-n">8</strong> links — <span id="team-link-total-formula">2 × 4</span>, grouped by team below</p>
+    <div id="bulk-links-wrap" style="display:none">
+      <div class="panel-title" style="margin-top:1.25rem;margin-bottom:0.5rem">Copy &amp; share (each row is one user)</div>
+      <div id="bulk-links-list" class="links-scroll"></div>
+    </div>
+    <details id="solo-view-details" class="solo-view-details" style="display:none;margin-top:1rem">
+      <summary style="cursor:pointer;font-family:var(--mono);font-size:0.85rem;color:var(--accent);user-select:none;list-style-position:outside">Individual fullscreen views (16:9)</summary>
+      <p style="color:var(--muted);font-size:0.75rem;margin:0.75rem 0 0.5rem;font-family:var(--mono);line-height:1.45">Open a link to see that participant’s camera only, full viewport (invite token only). These URLs use plain <strong style="color:var(--text)">http://</strong> on the viewer port (see Control Room links) so OBS and browser sources load easily; WebRTC still connects to the HTTPS app. Only one wall viewer at a time (this page or multiview).</p>
+      <div id="solo-links-list" class="links-scroll"></div>
+    </details>
+    <div id="team-names-panel" style="display:none;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)">
+      <div class="panel-title" style="margin-bottom:0.5rem;font-size:0.85rem">Rename teams</div>
+      <p style="color:var(--muted);font-size:0.75rem;margin-bottom:0.6rem;font-family:var(--mono)">Shown on feed headers and in default participant labels. Click Apply to save.</p>
+      <div id="team-names-inputs" class="team-names-grid"></div>
+      <button type="button" class="btn secondary" onclick="saveTeamNames()" style="margin-top:0.75rem">Apply team names</button>
+    </div>
+  </div>
+
+  <!-- Pair names ↔ links (uses links from “Bulk invite links” only) -->
+  <div class="panel">
+    <div class="panel-title">Pair names with generated links</div>
+    <p style="color:var(--muted);font-size:0.8rem;margin-bottom:1rem;font-family:var(--mono);line-height:1.45">
+      Use <strong style="color:var(--text)">Generate team links</strong> first. Enter <strong style="color:var(--text)">one name per line</strong> in order: <strong>Team 1</strong> (all players), then <strong>Team 2</strong>, etc. Missing lines get <strong style="color:var(--text)">Participant (Team T · Player P)</strong>. <strong>Create paired list</strong> saves names to the server for the feed labels.
+    </p>
+    <div class="pair-field">
+      <label for="pair-names-input">Names (one per line — Team 1 players top to bottom, then Team 2, …)</label>
+      <textarea id="pair-names-input" class="pair-textarea" placeholder="Ada Lovelace&#10;Alan Turing&#10;…"></textarea>
+    </div>
+    <div class="pair-actions">
+      <button type="button" class="btn" onclick="buildPairedNameLinkList()">Create paired list</button>
+      <button type="button" class="btn secondary" onclick="copyPairedListPlain()" id="pair-copy-all-btn" style="display:none">Copy full list (names + links)</button>
+    </div>
+    <div id="pair-warn" class="pair-warn" style="display:none"></div>
+    <div id="pair-result-wrap" style="display:none">
+      <div class="panel-title" style="margin-bottom:0.5rem">Tagged list — name → link</div>
+      <div id="pair-result" class="pair-result"></div>
+    </div>
+    <div style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border)">
+      <div class="panel-title" style="font-size:0.85rem;margin-bottom:0.5rem">React auto viewer — player name API</div>
+      <p style="color:var(--muted);font-size:0.75rem;margin-bottom:0.6rem;font-family:var(--mono);line-height:1.45">
+        Set only here (not on the viewer). The <strong>Player auto (React)</strong> page polls this URL every 100ms; the response must be the current player name (plain text or JSON <code style="color:var(--text)">name</code>). Names must match <strong>Pair names</strong> above.
+      </p>
+      <div class="link-row" style="flex-wrap:wrap;gap:0.65rem;align-items:flex-end">
+        <div style="flex:1;min-width:16rem">
+          <label for="player-name-api-url" style="font-family:var(--mono);font-size:0.72rem;color:var(--muted)">API URL</label>
+          <input type="url" id="player-name-api-url" class="bulk-count-input" style="width:100%;margin-top:0.25rem;max-width:none" placeholder="http://localhost:4000/getplayername" />
+        </div>
+        <button type="button" class="btn secondary" onclick="savePlayerNameApiUrl()">Save API URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Single link -->
+  <div class="panel">
+    <div class="panel-title">Single invite link</div>
+    <div class="link-row">
+      <div class="generated-link" id="link-display">Optional: one link at a time</div>
+      <button class="btn" onclick="generateLink()">+ Generate one link</button>
+      <button class="btn secondary" onclick="copyLink()" id="copy-btn" style="display:none">Copy</button>
+    </div>
+  </div>
+
+  <!-- Live Feeds -->
+  <div class="members-header">
+    <div class="panel-title" style="margin:0">Live Feeds</div>
+    <div class="member-count">
+      <span id="member-count">0</span><span id="member-count-total" style="display:none"></span><span id="member-count-suffix"> connected</span>
+    </div>
+  </div>
+
+  <div id="feeds-root">
+    <div id="empty-state">
+      <div class="big-icon">📡</div>
+      <h3>No team grid yet</h3>
+      <p>Generate team links above — feed slots appear here by team</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-footer" role="contentinfo">
+  <p class="site-brand">Developed by Rishyanth Samudrala</p>
+</footer>
+
+<div id="toast">Link copied!</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+  let socket;
+  let adminSecret = '';
+  /** @type {string} */
+  let viewHttpOrigin = window.location.origin;
+  let lastGeneratedLink = '';
+  /** @type {Array<{slot:number,link:string,token?:string,team?:number,player?:number}>} */
+  let lastBulkLinks = [];
+  let lastPairedPlainText = '';
+  let teamMode = false;
+  let slotTotal = 0;
+  /** @type {string[]} */
+  let teamNamesLocal = [];
+  /** token -> display name from paired list */
+  const tokenAliasByToken = new Map();
+  // token -> { peerConnection, remoteStream }
+  const peers = {};
+  const pendingMemberIce = {};
+
+  function tokenSel(token) {
+    const s = String(token).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `[data-token="${s}"]`;
+  }
+
+  const ICE_SERVERS = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
+    ]
+  };
+
+  function authenticate() {
+    const pw = document.getElementById('admin-password').value.trim();
+    if (!pw) return;
+    adminSecret = pw;
+
+    // Try to connect as admin
+    initSocket();
+  }
+
+  document.getElementById('admin-password').addEventListener('keydown', e => {
+    if (e.key === 'Enter') authenticate();
+  });
+
+  function applySessionBulkStatePayload(payload) {
+    if (!payload || !payload.active || !adminSecret) return;
+    const host = window.location.origin;
+    const members = payload.members;
+    const rest = { ...payload };
+    delete rest.members;
+
+    clearAllPeers();
+    teamMode = true;
+    slotTotal = rest.totalSlots;
+    lastBulkLinks = rest.slots.map((s) => ({
+      token: s.token,
+      slot: s.slot,
+      team: s.team,
+      player: s.player,
+      link: `${host}/member?token=${encodeURIComponent(s.token)}`
+    }));
+    teamNamesLocal =
+      rest.teamLabels && rest.teamLabels.length === rest.teamCount
+        ? rest.teamLabels.slice()
+        : Array.from({ length: rest.teamCount }, (_, i) => `Team ${i + 1}`);
+    tokenAliasByToken.clear();
+    rest.slots.forEach((s) => {
+      if (s.label) tokenAliasByToken.set(s.token, s.label);
+    });
+    const tcEl = document.getElementById('team-count');
+    const ppEl = document.getElementById('players-per-team');
+    if (tcEl) tcEl.value = String(rest.teamCount);
+    if (ppEl) ppEl.value = String(rest.playersPerTeam);
+    buildTeamNamesEditor();
+    renderTeamFeedSlots({
+      teamCount: rest.teamCount,
+      playersPerTeam: rest.playersPerTeam,
+      count: rest.totalSlots,
+      links: lastBulkLinks,
+      teamLabels: teamNamesLocal
+    });
+    updateTeamLinkTotalPreview();
+    updateCount();
+
+    const wrap = document.getElementById('bulk-links-wrap');
+    const list = document.getElementById('bulk-links-list');
+    if (wrap && list) {
+      wrap.style.display = 'block';
+      list.innerHTML = '';
+      lastBulkLinks.forEach((item) => {
+        const block = document.createElement('div');
+        block.className = 'link-slot-block';
+        const row = document.createElement('div');
+        row.className = 'link-slot-row';
+        const lab = document.createElement('span');
+        lab.className = 'slot-label';
+        lab.textContent = `Team ${item.team} · Player ${item.player} · #${item.slot}`;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn secondary';
+        btn.textContent = 'Copy';
+        btn.addEventListener('click', () => {
+          navigator.clipboard.writeText(item.link);
+          showToast(`Copied Team ${item.team} · Player ${item.player}`);
+        });
+        row.appendChild(lab);
+        row.appendChild(btn);
+        const url = document.createElement('div');
+        url.className = 'link-url';
+        url.textContent = item.link;
+        block.appendChild(row);
+        block.appendChild(url);
+        list.appendChild(block);
+      });
+    }
+
+    renderSoloViewLinks();
+
+    if (Array.isArray(members)) {
+      members.forEach((m) =>
+        addMemberCard(m.token, m.name, m.joinedAt, m.socketId, m.slot, m.displayName, m.team, m.player, m.teamLabel)
+      );
+    }
+    updateCount();
+  }
+
+  function initSocket() {
+    socket = io();
+
+    socket.on('connect', () => {
+      document.getElementById('conn-dot').classList.add('connected');
+      document.getElementById('conn-label').textContent = 'Connected';
+      document.getElementById('session-time').textContent =
+        'Session started ' + new Date().toLocaleTimeString();
+
+      socket.emit('admin:join', { adminSecret });
+    });
+
+    socket.on('admin:auth-ok', () => {
+      document.getElementById('auth-error').style.display = 'none';
+      document.getElementById('auth-gate').style.display = 'none';
+      loadPublicConfig();
+      socket.emit('admin:request-member-offers');
+    });
+
+    socket.on('admin:auth-fail', () => {
+      document.getElementById('auth-error').style.display = 'block';
+      document.getElementById('conn-label').textContent = 'Wrong password';
+    });
+
+    socket.on('disconnect', () => {
+      document.getElementById('conn-dot').classList.remove('connected');
+      document.getElementById('conn-label').textContent = 'Disconnected';
+    });
+
+    socket.on('session:bulk-state', (payload) => {
+      applySessionBulkStatePayload(payload);
+    });
+
+    socket.on('admin:members', (members) => {
+      members.forEach(m =>
+        addMemberCard(m.token, m.name, m.joinedAt, m.socketId, m.slot, m.displayName, m.team, m.player, m.teamLabel)
+      );
+      updateCount();
+    });
+
+    socket.on('admin:member-joined', ({ token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel }) => {
+      addMemberCard(token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel);
+      updateCount();
+    });
+
+    socket.on('admin:member-left', ({ token }) => {
+      removeMemberCard(token);
+      if (peers[token]) {
+        peers[token].pc.close();
+        delete peers[token];
+      }
+      delete pendingMemberIce[token];
+      updateCount();
+    });
+
+    socket.on('admin:camera-toggle', ({ token, socketId, active }) => {
+      const badge = document.querySelector(`${tokenSel(token)} .live-badge`);
+      const card  = document.querySelector(tokenSel(token));
+      if (badge) badge.classList.toggle('visible', active);
+      if (card)  card.classList.toggle('live', active);
+
+      if (active) {
+        // UI only — WebRTC starts when member sends webrtc:offer (handleOffer)
+      } else {
+        stopReceiving(token);
+      }
+    });
+
+    // WebRTC signaling from member (control branch only — wall goes to /multiview)
+    socket.on('webrtc:offer', async ({ token, socketId, offer, branch }) => {
+      if (branch === 'wall') return;
+      await handleOffer(token, socketId, offer);
+    });
+
+    socket.on('webrtc:ice-candidate', ({ token, socketId, candidate, branch }) => {
+      if (!candidate || branch === 'wall') return;
+      if (peers[token]) {
+        peers[token].pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.warn);
+      } else {
+        if (!pendingMemberIce[token]) pendingMemberIce[token] = [];
+        pendingMemberIce[token].push(candidate);
+      }
+    });
+  }
+
+  async function handleOffer(token, memberSocketId, offer) {
+    // Member sends the offer (with tracks). Always replace any existing peer — previously
+    // startReceiving() created peers[token] on camera-toggle, so handleOffer was skipped
+    // and the real offer was never applied.
+    if (peers[token]) {
+      try { peers[token].pc.close(); } catch (_) {}
+      delete peers[token];
+    }
+
+    const pc = new RTCPeerConnection(ICE_SERVERS);
+    peers[token] = { pc, memberSocketId };
+
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) {
+        socket.emit('webrtc:ice-candidate', {
+          targetSocketId: memberSocketId,
+          candidate,
+          branch: 'control'
+        });
+      }
+    };
+
+    pc.ontrack = (event) => {
+      const video = document.querySelector(`${tokenSel(token)} video`);
+      const placeholder = document.querySelector(`${tokenSel(token)} .video-placeholder`);
+      const stream = event.streams[0] || (event.track ? new MediaStream([event.track]) : null);
+      if (video && stream) {
+        video.srcObject = stream;
+        video.play().catch(() => {});
+        if (placeholder) placeholder.style.display = 'none';
+      }
+    };
+
+    await pc.setRemoteDescription(new RTCSessionDescription(offer));
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+
+    const queued = pendingMemberIce[token];
+    if (queued && queued.length) {
+      for (const c of queued) {
+        await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+      }
+      delete pendingMemberIce[token];
+    }
+
+    socket.emit('webrtc:answer', { targetSocketId: memberSocketId, answer, branch: 'control' });
+  }
+
+  function stopReceiving(token) {
+    const video = document.querySelector(`${tokenSel(token)} video`);
+    const placeholder = document.querySelector(`${tokenSel(token)} .video-placeholder`);
+    if (video) {
+      video.srcObject = null;
+      if (placeholder) placeholder.style.display = 'flex';
+    }
+    if (peers[token]) {
+      peers[token].pc.close();
+      delete peers[token];
+    }
+    delete pendingMemberIce[token];
+  }
+
+  function getTeamDisplayName(teamNum) {
+    const i = teamNum - 1;
+    if (i >= 0 && i < teamNamesLocal.length && teamNamesLocal[i]) {
+      return teamNamesLocal[i];
+    }
+    return `Team ${teamNum}`;
+  }
+
+  function defaultParticipantLabel(team, player) {
+    return `Participant (${getTeamDisplayName(team)} · Player ${player})`;
+  }
+
+  function nicknameForToken(token) {
+    if (tokenAliasByToken.has(token)) return tokenAliasByToken.get(token);
+    const row = lastBulkLinks.find((x) => x.token === token);
+    if (!row || row.team == null || row.player == null) return '—';
+    return defaultParticipantLabel(row.team, row.player);
+  }
+
+  function slotMetaLine(team, player, slot) {
+    return `${getTeamDisplayName(team)} · Player ${player} · Link #${slot}`;
+  }
+
+  function buildTeamNamesEditor() {
+    const panel = document.getElementById('team-names-panel');
+    const box = document.getElementById('team-names-inputs');
+    if (!panel || !box) return;
+    if (!teamNamesLocal.length) {
+      panel.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+    panel.style.display = 'block';
+    box.innerHTML = '';
+    teamNamesLocal.forEach((name, idx) => {
+      const teamNum = idx + 1;
+      const lab = document.createElement('label');
+      lab.setAttribute('for', `team-name-${teamNum}`);
+      lab.textContent = `Team ${teamNum}`;
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.id = `team-name-${teamNum}`;
+      inp.dataset.teamIndex = String(teamNum);
+      inp.value = name;
+      inp.placeholder = `Team ${teamNum}`;
+      box.appendChild(lab);
+      box.appendChild(inp);
+    });
+  }
+
+  async function loadPlayerNameApiUrl() {
+    if (!adminSecret) return;
+    try {
+      const r = await fetch('/api/player-name-api-url?adminSecret=' + encodeURIComponent(adminSecret));
+      if (!r.ok) return;
+      const d = await r.json();
+      const el = document.getElementById('player-name-api-url');
+      if (el && d.url != null) el.value = d.url;
+    } catch (_) {}
+  }
+
+  async function savePlayerNameApiUrl() {
+    if (!adminSecret) {
+      showToast('Enter admin password first');
+      return;
+    }
+    const el = document.getElementById('player-name-api-url');
+    const url = el ? el.value.trim() : '';
+    const res = await fetch('/api/set-player-name-api-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret, url })
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        document.getElementById('auth-error').style.display = 'block';
+        document.getElementById('auth-gate').style.display = 'flex';
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not save API URL');
+      }
+      return;
+    }
+    showToast('Player name API URL saved');
+  }
+
+  async function saveTeamNames() {
+    if (!adminSecret || !teamNamesLocal.length) return;
+    const inputs = [...document.querySelectorAll('#team-names-inputs input[data-team-index]')];
+    inputs.sort((a, b) => parseInt(a.dataset.teamIndex, 10) - parseInt(b.dataset.teamIndex, 10));
+    const labels = inputs.map((inp) => inp.value.trim());
+    const res = await fetch('/api/set-team-labels', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret, labels })
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        document.getElementById('auth-error').style.display = 'block';
+        document.getElementById('auth-gate').style.display = 'flex';
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not save team names');
+      }
+      return;
+    }
+    const data = await res.json();
+    teamNamesLocal = (data.teamLabels || labels).map((x, i) => x || `Team ${i + 1}`);
+    document.querySelectorAll('.team-block-label').forEach((el) => {
+      const t = parseInt(el.dataset.team, 10);
+      if (!Number.isNaN(t)) el.textContent = getTeamDisplayName(t);
+    });
+    refreshWaitingSlotCards();
+    buildTeamNamesEditor();
+    showToast('Team names updated');
+  }
+
+  function refreshWaitingSlotCards() {
+    document.querySelectorAll('.feed-card.feed-slot').forEach((card) => {
+      const token = card.dataset.token;
+      const team = parseInt(card.dataset.team, 10);
+      const player = parseInt(card.dataset.player, 10);
+      const slot = card.dataset.slot;
+      if (!token || Number.isNaN(team) || Number.isNaN(player) || slot == null) return;
+      const nameEl = card.querySelector('.member-name');
+      const metaEl = card.querySelector('.feed-meta');
+      if (nameEl) nameEl.textContent = nicknameForToken(token);
+      if (metaEl) metaEl.textContent = slotMetaLine(team, player, slot);
+    });
+  }
+
+  function feedCardHtml(token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel) {
+    const short = token.slice(0, 8);
+    const time = new Date(joinedAt).toLocaleTimeString();
+    let meta = '';
+    if (team != null && player != null && slot != null) {
+      const tl = teamLabel || getTeamDisplayName(team);
+      meta = `${tl} · Player ${player} · Link #${slot} · `;
+    } else if (slot != null) {
+      meta = `Link #${slot} · `;
+    }
+    const headline = displayName || name;
+    const typedHint =
+      displayName && name && displayName !== name
+        ? `Typed as “${escHtml(name)}” · `
+        : '';
+
+    return `
+      <div class="feed-header">
+        <div>
+          <div class="member-name">${escHtml(headline)}</div>
+          <div class="feed-meta">${typedHint}${meta}Joined ${time}</div>
+        </div>
+        <div class="live-badge">LIVE</div>
+      </div>
+      <div class="video-wrap">
+        <video autoplay playsinline muted></video>
+        <div class="video-placeholder">
+          <span class="cam-icon">📷</span>
+          <span>Camera off</span>
+        </div>
+      </div>
+      <div class="feed-footer">
+        <span class="token-id">ID: ${short}…</span>
+      </div>
+    `;
+  }
+
+  function createTeamSlotPlaceholder(item) {
+    const { token, slot, team, player } = item;
+    const short = token.slice(0, 8);
+    const title = escHtml(nicknameForToken(token));
+    const meta = escHtml(slotMetaLine(team, player, slot));
+    const card = document.createElement('div');
+    card.className = 'feed-card feed-slot';
+    card.dataset.token = token;
+    card.dataset.feedKind = 'team-slot';
+    card.dataset.slot = String(slot);
+    card.dataset.team = String(team);
+    card.dataset.player = String(player);
+    card.innerHTML = `
+      <div class="feed-header">
+        <div>
+          <div class="member-name">${title}</div>
+          <div class="feed-meta">${meta}</div>
+        </div>
+        <div class="slot-status waiting">Waiting</div>
+      </div>
+      <div class="video-wrap">
+        <video autoplay playsinline muted></video>
+        <div class="video-placeholder">
+          <span class="cam-icon">📷</span>
+          <span>Not connected</span>
+        </div>
+      </div>
+      <div class="feed-footer">
+        <span class="token-id">ID: ${short}…</span>
+      </div>
+    `;
+    return card;
+  }
+
+  function renderTeamFeedSlots(data) {
+    const root = document.getElementById('feeds-root');
+    root.className = 'team-layout';
+    root.innerHTML = '';
+
+    const byTeam = new Map();
+    for (const item of data.links) {
+      if (!byTeam.has(item.team)) byTeam.set(item.team, []);
+      byTeam.get(item.team).push(item);
+    }
+
+    const sortedTeams = [...byTeam.keys()].sort((a, b) => a - b);
+    for (const team of sortedTeams) {
+      const items = byTeam.get(team);
+      const block = document.createElement('div');
+      block.className = 'team-block';
+      const h = document.createElement('div');
+      h.className = 'panel-title team-block-label';
+      h.dataset.team = String(team);
+      h.textContent = getTeamDisplayName(team);
+      const grid = document.createElement('div');
+      grid.className = 'team-feeds-grid';
+      for (const item of items) {
+        grid.appendChild(createTeamSlotPlaceholder(item));
+      }
+      block.appendChild(h);
+      block.appendChild(grid);
+      root.appendChild(block);
+    }
+  }
+
+  function resetTeamSlotCard(card) {
+    const token = card.dataset.token;
+    const slot = card.dataset.slot;
+    const team = card.dataset.team;
+    const player = card.dataset.player;
+    if (!token || team == null || player == null) return;
+    delete card.dataset.socketId;
+    card.classList.remove('live');
+    const badge = card.querySelector('.live-badge');
+    if (badge) badge.classList.remove('visible');
+    card.classList.add('feed-slot');
+    const short = token.slice(0, 8);
+    const title = escHtml(nicknameForToken(token));
+    const meta = escHtml(slotMetaLine(parseInt(team, 10), parseInt(player, 10), slot));
+    card.innerHTML = `
+      <div class="feed-header">
+        <div>
+          <div class="member-name">${title}</div>
+          <div class="feed-meta">${meta}</div>
+        </div>
+        <div class="slot-status waiting">Waiting</div>
+      </div>
+      <div class="video-wrap">
+        <video autoplay playsinline muted></video>
+        <div class="video-placeholder">
+          <span class="cam-icon">📷</span>
+          <span>Not connected</span>
+        </div>
+      </div>
+      <div class="feed-footer">
+        <span class="token-id">ID: ${short}…</span>
+      </div>
+    `;
+  }
+
+  function addMemberCard(token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel) {
+    const existing = document.querySelector(tokenSel(token));
+    if (existing) {
+      if (existing.classList.contains('feed-slot')) {
+        existing.classList.remove('feed-slot');
+        existing.innerHTML = feedCardHtml(token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel);
+        if (socketId) existing.dataset.socketId = socketId;
+        return;
+      }
+      return;
+    }
+
+    const empty = document.getElementById('empty-state');
+    if (empty) empty.remove();
+
+    const root = document.getElementById('feeds-root');
+    if (!teamMode) {
+      root.classList.add('legacy-flat');
+    }
+
+    const card = document.createElement('div');
+    card.className = 'feed-card';
+    card.dataset.token = token;
+    if (socketId) card.dataset.socketId = socketId;
+    card.innerHTML = feedCardHtml(token, name, joinedAt, socketId, slot, displayName, team, player, teamLabel);
+
+    root.appendChild(card);
+  }
+
+  function removeMemberCard(token) {
+    const card = document.querySelector(tokenSel(token));
+    if (!card) return;
+
+    if (teamMode && card.dataset.feedKind === 'team-slot') {
+      stopReceiving(token);
+      card.style.opacity = '0.85';
+      card.style.transition = 'opacity 0.25s';
+      setTimeout(() => {
+        card.style.opacity = '1';
+        resetTeamSlotCard(card);
+        updateCount();
+      }, 200);
+      return;
+    }
+
+    card.style.opacity = '0';
+    card.style.transform = 'scale(0.95)';
+    card.style.transition = 'opacity 0.3s, transform 0.3s';
+    setTimeout(() => {
+      card.remove();
+      if (!teamMode && !document.querySelector('.feed-card')) {
+        const root = document.getElementById('feeds-root');
+        root.classList.remove('legacy-flat');
+        root.innerHTML = `
+          <div id="empty-state">
+            <div class="big-icon">📡</div>
+            <h3>No members connected</h3>
+            <p>Generate an invite link or team links above</p>
+          </div>`;
+      }
+      updateCount();
+    }, 300);
+  }
+
+  function clearAllPeers() {
+    for (const t of Object.keys(peers)) {
+      try {
+        peers[t].pc.close();
+      } catch (_) {}
+      delete peers[t];
+    }
+    for (const k of Object.keys(pendingMemberIce)) {
+      delete pendingMemberIce[k];
+    }
+  }
+
+  function updateTeamLinkTotalPreview() {
+    const tc = parseInt(document.getElementById('team-count').value, 10);
+    const pp = parseInt(document.getElementById('players-per-team').value, 10);
+    const nEl = document.getElementById('team-link-total-n');
+    const fEl = document.getElementById('team-link-total-formula');
+    if (!nEl || !fEl) return;
+    if (Number.isNaN(tc) || Number.isNaN(pp) || tc < 1 || pp < 1) {
+      nEl.textContent = '—';
+      fEl.textContent = '—';
+      return;
+    }
+    const total = tc * pp;
+    nEl.textContent = String(total);
+    fEl.textContent = `${tc} \u00d7 ${pp}`;
+  }
+
+  async function generateBulkLinks() {
+    if (!adminSecret) {
+      showToast('Enter admin password and click Enter Admin Panel first');
+      document.getElementById('auth-gate').style.display = 'flex';
+      return;
+    }
+    const teamCount = parseInt(document.getElementById('team-count').value, 10);
+    const playersPerTeam = parseInt(document.getElementById('players-per-team').value, 10);
+    if (Number.isNaN(teamCount) || Number.isNaN(playersPerTeam) || teamCount < 1 || playersPerTeam < 1) {
+      showToast('Enter valid teams and players per team (1–64 each)');
+      return;
+    }
+    if (teamCount * playersPerTeam > 500) {
+      showToast('Teams × players must be at most 500 total');
+      return;
+    }
+    const res = await fetch('/api/generate-bulk-links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret, teamCount, playersPerTeam })
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        document.getElementById('auth-error').style.display = 'block';
+        document.getElementById('auth-gate').style.display = 'flex';
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not generate links');
+      }
+      return;
+    }
+    const data = await res.json();
+    clearAllPeers();
+    teamMode = true;
+    slotTotal = data.count;
+    lastBulkLinks = data.links;
+    teamNamesLocal =
+      data.teamLabels && data.teamLabels.length === data.teamCount
+        ? data.teamLabels.slice()
+        : Array.from({ length: data.teamCount }, (_, i) => `Team ${i + 1}`);
+    tokenAliasByToken.clear();
+    data.links.forEach((item) => {
+      if (item.alias) tokenAliasByToken.set(item.token, item.alias);
+    });
+    buildTeamNamesEditor();
+    renderTeamFeedSlots(data);
+    updateCount();
+
+    const wrap = document.getElementById('bulk-links-wrap');
+    const list = document.getElementById('bulk-links-list');
+    wrap.style.display = 'block';
+    list.innerHTML = '';
+    data.links.forEach((item) => {
+      const block = document.createElement('div');
+      block.className = 'link-slot-block';
+      const row = document.createElement('div');
+      row.className = 'link-slot-row';
+      const lab = document.createElement('span');
+      lab.className = 'slot-label';
+      lab.textContent = `Team ${item.team} · Player ${item.player} · #${item.slot}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn secondary';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(item.link);
+        showToast(`Copied Team ${item.team} · Player ${item.player}`);
+      });
+      row.appendChild(lab);
+      row.appendChild(btn);
+      const url = document.createElement('div');
+      url.className = 'link-url';
+      url.textContent = item.link;
+      block.appendChild(row);
+      block.appendChild(url);
+      list.appendChild(block);
+    });
+    await renderSoloViewLinks();
+    showToast(
+      `Team grid updated: ${data.count} links (${data.teamCount} × ${data.playersPerTeam}). Same invite URL for each Team · Player seat that still exists.`
+    );
+  }
+
+  async function loadPublicConfig() {
+    try {
+      const r = await fetch('/api/public-config');
+      if (!r.ok) return;
+      const c = await r.json();
+      if (c.viewHttpOrigin) viewHttpOrigin = c.viewHttpOrigin;
+      const mv = document.getElementById('multiview-link');
+      if (mv) mv.href = `${viewHttpOrigin}/multiview`;
+      if (c.switchControlUrl) {
+        const sc = document.getElementById('switch-control-link');
+        if (sc) {
+          let url = c.switchControlUrl;
+          if (adminSecret) {
+            url += (url.includes('?') ? '&' : '?') + 'secret=' + encodeURIComponent(adminSecret);
+          }
+          sc.href = url;
+        }
+      }
+      if (c.switchViewUrl) {
+        const sv = document.getElementById('switch-view-link');
+        if (sv) {
+          let url = c.switchViewUrl;
+          if (adminSecret) {
+            url += (url.includes('?') ? '&' : '?') + 'secret=' + encodeURIComponent(adminSecret);
+          }
+          sv.href = url;
+        }
+      }
+      if (c.teamControlUrl) {
+        const tc = document.getElementById('team-control-link');
+        if (tc) {
+          let url = c.teamControlUrl;
+          if (adminSecret) {
+            url += (url.includes('?') ? '&' : '?') + 'secret=' + encodeURIComponent(adminSecret);
+          }
+          tc.href = url;
+        }
+      }
+      if (c.teamSwitchViewUrl) {
+        const tv = document.getElementById('team-switch-view-link');
+        if (tv) {
+          let url = c.teamSwitchViewUrl;
+          if (adminSecret) {
+            url += (url.includes('?') ? '&' : '?') + 'secret=' + encodeURIComponent(adminSecret);
+          }
+          tv.href = url;
+        }
+      }
+      if (c.playerAutoReactUrl) {
+        const pr = document.getElementById('player-auto-react-link');
+        if (pr) {
+          let url = c.playerAutoReactUrl.replace(/\/?$/, '/');
+          const q = [];
+          if (adminSecret) q.push('secret=' + encodeURIComponent(adminSecret));
+          q.push('camwatchOrigin=' + encodeURIComponent(window.location.origin));
+          pr.href = url + '?' + q.join('&');
+        }
+      }
+    } catch (_) {}
+    loadPlayerNameApiUrl();
+  }
+
+  function tokenFromMemberUrl(link) {
+    try {
+      const u = new URL(String(link).trim(), window.location.origin);
+      return u.searchParams.get('token');
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function buildSoloViewUrl(token) {
+    const base = viewHttpOrigin || window.location.origin;
+    return `${base}/solo?token=${encodeURIComponent(token)}`;
+  }
+
+  async function renderSoloViewLinks() {
+    await loadPublicConfig();
+    const det = document.getElementById('solo-view-details');
+    const list = document.getElementById('solo-links-list');
+    if (!det || !list) return;
+    if (!lastBulkLinks.length) {
+      det.style.display = 'none';
+      list.innerHTML = '';
+      return;
+    }
+    det.style.display = '';
+    list.innerHTML = '';
+    lastBulkLinks.forEach((item) => {
+      const tok = item.token || tokenFromMemberUrl(item.link);
+      if (!tok) return;
+      const fallback =
+        item.team != null && item.player != null
+          ? defaultParticipantLabel(item.team, item.player)
+          : `Slot #${item.slot}`;
+      const label = tokenAliasByToken.get(tok) || fallback;
+      const soloUrl = buildSoloViewUrl(tok);
+      const block = document.createElement('div');
+      block.className = 'link-slot-block';
+      const row = document.createElement('div');
+      row.className = 'link-slot-row';
+      const lab = document.createElement('span');
+      lab.className = 'slot-label';
+      lab.textContent = `${label} · Team ${item.team} · P${item.player}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn secondary';
+      btn.textContent = 'Copy';
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(soloUrl);
+        showToast('Solo view link copied');
+      });
+      row.appendChild(lab);
+      row.appendChild(btn);
+      const url = document.createElement('div');
+      url.className = 'link-url';
+      url.textContent = soloUrl;
+      block.appendChild(row);
+      block.appendChild(url);
+      list.appendChild(block);
+    });
+  }
+
+  async function saveTokenAliasesToServer(names, links, n) {
+    const pairs = [];
+    for (let i = 0; i < n; i++) {
+      const token = tokenFromMemberUrl(links[i]);
+      if (token) pairs.push({ token, alias: names[i] });
+    }
+    if (!pairs.length) return;
+    const res = await fetch('/api/set-token-aliases', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret, pairs })
+    });
+    if (!res.ok) {
+      if (res.status === 401) {
+        document.getElementById('auth-error').style.display = 'block';
+        document.getElementById('auth-gate').style.display = 'flex';
+      } else {
+        showToast('Could not save names to server');
+      }
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    showToast(`Saved ${data.applied != null ? data.applied : pairs.length} name(s) to server`);
+  }
+
+  async function buildPairedNameLinkList() {
+    const warnEl = document.getElementById('pair-warn');
+    const wrap = document.getElementById('pair-result-wrap');
+    const out = document.getElementById('pair-result');
+    const copyAllBtn = document.getElementById('pair-copy-all-btn');
+
+    warnEl.style.display = 'none';
+    warnEl.textContent = '';
+
+    if (!lastBulkLinks.length) {
+      showToast('Click “Generate team links” first');
+      wrap.style.display = 'none';
+      copyAllBtn.style.display = 'none';
+      return;
+    }
+
+    const rawLines = document.getElementById('pair-names-input').value.split(/\r?\n/).map((l) => l.trim());
+    const linkCount = lastBulkLinks.length;
+    const links = lastBulkLinks.map((x) => x.link);
+
+    if (rawLines.length > linkCount) {
+      warnEl.style.display = 'block';
+      warnEl.textContent = `Note: ${rawLines.length} line(s) but only ${linkCount} link(s). Extra lines after line ${linkCount} are ignored.`;
+    }
+
+    const names = [];
+    for (let i = 0; i < linkCount; i++) {
+      const row = lastBulkLinks[i];
+      const slot = row.slot;
+      const line = rawLines[i];
+      const fallback =
+        row.team != null && row.player != null
+          ? defaultParticipantLabel(row.team, row.player)
+          : `Participant ${slot}`;
+      names.push(line && line.length > 0 ? line : fallback);
+    }
+
+    for (let i = 0; i < linkCount; i++) {
+      const tok = tokenFromMemberUrl(links[i]);
+      if (tok) tokenAliasByToken.set(tok, names[i]);
+    }
+    refreshWaitingSlotCards();
+
+    const n = linkCount;
+
+    out.innerHTML = '';
+    const lines = [];
+    for (let i = 0; i < n; i++) {
+      const name = names[i];
+      const link = links[i];
+      const row = document.createElement('div');
+      row.className = 'pair-row-out';
+      const tag = document.createElement('div');
+      tag.className = 'pair-name-tag';
+      tag.textContent = name;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn secondary';
+      btn.textContent = 'Copy link';
+      btn.addEventListener('click', () => {
+        navigator.clipboard.writeText(link);
+        showToast('Link copied');
+      });
+      const url = document.createElement('div');
+      url.className = 'link-url';
+      url.textContent = link;
+      row.appendChild(tag);
+      row.appendChild(btn);
+      row.appendChild(url);
+      out.appendChild(row);
+      lines.push(`${name}\t${link}`);
+    }
+
+    lastPairedPlainText = lines.join('\n');
+    wrap.style.display = 'block';
+    copyAllBtn.style.display = 'inline-flex';
+    await saveTokenAliasesToServer(names, links, n);
+    await renderSoloViewLinks();
+  }
+
+
+  function copyPairedListPlain() {
+    if (!lastPairedPlainText) return;
+    navigator.clipboard.writeText(lastPairedPlainText);
+    showToast('Copied full list (tab-separated)');
+  }
+
+  async function generateLink() {
+    const res = await fetch('/api/generate-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminSecret })
+    });
+
+    if (!res.ok) {
+      document.getElementById('auth-error').style.display = 'block';
+      document.getElementById('auth-gate').style.display = 'flex';
+      return;
+    }
+
+    const { link } = await res.json();
+    lastGeneratedLink = link;
+    document.getElementById('link-display').textContent = link;
+    document.getElementById('link-display').style.color = 'var(--accent)';
+    document.getElementById('copy-btn').style.display = 'inline-flex';
+    showToast('🔗 Link generated!');
+  }
+
+  function copyLink() {
+    if (!lastGeneratedLink) return;
+    navigator.clipboard.writeText(lastGeneratedLink);
+    showToast('📋 Link copied to clipboard!');
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2500);
+  }
+
+  function updateCount() {
+    const connected = document.querySelectorAll('.feed-card:not(.feed-slot)').length;
+    document.getElementById('member-count').textContent = String(connected);
+    const totalEl = document.getElementById('member-count-total');
+    if (teamMode && slotTotal > 0) {
+      totalEl.textContent = ` / ${slotTotal}`;
+      totalEl.style.display = 'inline';
+    } else {
+      totalEl.textContent = '';
+      totalEl.style.display = 'none';
+    }
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  document.getElementById('team-count').addEventListener('input', updateTeamLinkTotalPreview);
+  document.getElementById('players-per-team').addEventListener('input', updateTeamLinkTotalPreview);
+  updateTeamLinkTotalPreview();
+  loadPublicConfig();
+</script>
+</body>
+</html>

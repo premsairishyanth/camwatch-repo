@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Rishyanth Samudrala" />
+  <title>Team switch view</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    #waiting {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0.35rem;
+      color: #666;
+      font-family: ui-monospace, monospace;
+      font-size: 0.95rem;
+      text-align: center;
+      padding: 2rem;
+      z-index: 2;
+      background: #000;
+    }
+    #waiting.hidden { display: none; }
+    #wall {
+      display: grid;
+      width: 100%;
+      height: 100vh;
+      gap: 0;
+      padding: 0;
+      background: #000;
+      box-sizing: border-box;
+      align-content: stretch;
+      justify-content: center;
+      grid-auto-rows: auto;
+    }
+    .cell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      min-width: 0;
+      min-height: 0;
+      border: 2px solid #fff;
+      background: #000;
+      overflow: hidden;
+    }
+    .cell video {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      background: #000;
+    }
+    .msg {
+      color: #888;
+      font-family: ui-monospace, monospace;
+      padding: 2rem;
+      text-align: center;
+      max-width: 40rem;
+      line-height: 1.5;
+    }
+    .msg code { color: #ccc; }
+    .cw-brand-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 0.3rem 0.5rem;
+      text-align: center;
+      font-family: ui-monospace, monospace;
+      font-size: 0.62rem;
+      color: rgba(255, 255, 255, 0.32);
+      pointer-events: none;
+      z-index: 10;
+      letter-spacing: 0.03em;
+    }
+  </style>
+</head>
+<body>
+  <div id="waiting">
+    Waiting for team director…
+    <span style="font-size:0.78rem;opacity:0.8">Open team control and select a team.</span>
+  </div>
+  <div id="wall" aria-hidden="true"></div>
+  <div class="cw-brand-bar" aria-hidden="true">Developed by Rishyanth Samudrala</div>
+
+  <script src="__CAMWATCH_MAIN_ORIGIN__/socket.io/socket.io.js"></script>
+  <script>
+    const MAIN_ORIGIN = '__CAMWATCH_MAIN_ORIGIN__';
+    let socket;
+    let adminSecret = '';
+    /** @type {Array<{token:string,team:number,player:number,slot:number}>} */
+    let allSlots = [];
+    /** @type {number|null} */
+    let focusTeam = null;
+    /** @type {Set<string>} */
+    let teamTokenSet = new Set();
+    let bulkLayout = true;
+    const peers = {};
+    const pendingMemberIce = {};
+    let started = false;
+
+    function tokenSel(token) {
+      const s = String(token).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      return `[data-token="${s}"]`;
+    }
+
+    const ICE_SERVERS = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    };
+
+    function setWaiting(show) {
+      const w = document.getElementById('waiting');
+      if (w) w.classList.toggle('hidden', !show);
+    }
+
+    function gridDims(n) {
+      if (n <= 0) return { cols: 1, rows: 1 };
+      const cols = Math.ceil(Math.sqrt(n));
+      const rows = Math.ceil(n / cols);
+      return { cols, rows };
+    }
+
+    function reflow() {
+      const wall = document.getElementById('wall');
+      const n = wall.querySelectorAll('.cell').length;
+      if (n === 0) return;
+      const { cols } = gridDims(n);
+      wall.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      wall.style.gridTemplateRows = 'none';
+      wall.style.gridAutoRows = 'auto';
+    }
+
+    function ensureCell(token) {
+      if (!teamTokenSet.has(token)) return;
+      if (document.querySelector(`${tokenSel(token)}.cell`)) return;
+      const wall = document.getElementById('wall');
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.dataset.token = token;
+      const v = document.createElement('video');
+      v.setAttribute('autoplay', '');
+      v.setAttribute('playsinline', '');
+      v.muted = true;
+      cell.appendChild(v);
+      wall.appendChild(cell);
+      reflow();
+    }
+
+    function clearVideo(token) {
+      const video = document.querySelector(`${tokenSel(token)} video`);
+      if (video) video.srcObject = null;
+    }
+
+    function removeCell(token) {
+      const el = document.querySelector(`${tokenSel(token)}.cell`);
+      if (el) el.remove();
+      reflow();
+    }
+
+    function stopReceiving(token) {
+      clearVideo(token);
+      if (peers[token]) {
+        try {
+          peers[token].pc.close();
+        } catch (_) {}
+        delete peers[token];
+      }
+      delete pendingMemberIce[token];
+    }
+
+    function stopAllPeers() {
+      Object.keys(peers).forEach((t) => stopReceiving(t));
+    }
+
+    function clearWall() {
+      const wall = document.getElementById('wall');
+      wall.innerHTML = '';
+    }
+
+    async function handleOffer(token, memberSocketId, offer) {
+      if (!teamTokenSet.has(token)) return;
+
+      if (peers[token]) {
+        try {
+          peers[token].pc.close();
+        } catch (_) {}
+        delete peers[token];
+      }
+
+      const pc = new RTCPeerConnection(ICE_SERVERS);
+      peers[token] = { pc, memberSocketId };
+
+      pc.onicecandidate = ({ candidate }) => {
+        if (candidate) {
+          socket.emit('webrtc:ice-candidate', {
+            targetSocketId: memberSocketId,
+            candidate
+          });
+        }
+      };
+
+      pc.ontrack = (event) => {
+        const video = document.querySelector(`${tokenSel(token)} video`);
+        const stream = event.streams[0] || (event.track ? new MediaStream([event.track]) : null);
+        if (video && stream) {
+          video.srcObject = stream;
+          video.play().catch(() => {});
+        }
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(offer));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+
+      const queued = pendingMemberIce[token];
+      if (queued && queued.length) {
+        for (const c of queued) {
+          await pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+        }
+        delete pendingMemberIce[token];
+      }
+
+      socket.emit('webrtc:answer', { targetSocketId: memberSocketId, answer, branch: 'wall' });
+    }
+
+    function showRootMessage(html) {
+      setWaiting(false);
+      clearWall();
+      const wall = document.getElementById('wall');
+      wall.innerHTML = '<div class="msg">' + html + '</div>';
+    }
+
+    function applyTeamFocus(teamNum) {
+      const tn = parseInt(teamNum, 10);
+      if (Number.isNaN(tn) || tn < 1) return;
+
+      focusTeam = tn;
+      teamTokenSet = new Set(
+        allSlots.filter((s) => s.team === tn).map((s) => s.token)
+      );
+
+      stopAllPeers();
+      clearWall();
+
+      const teamSlots = allSlots
+        .filter((s) => s.team === tn)
+        .sort((a, b) => (a.player || 0) - (b.player || 0));
+      teamSlots.forEach((s) => ensureCell(s.token));
+
+      if (teamSlots.length === 0) {
+        showRootMessage('No slots for this team in the current grid.');
+        return;
+      }
+
+      setWaiting(false);
+      reflow();
+    }
+
+    function initSocket() {
+      socket = io(MAIN_ORIGIN, {
+        transports: ['websocket', 'polling'],
+        upgrade: true
+      });
+
+      socket.on('connect', () => {
+        socket.emit('admin:join', {
+          adminSecret,
+          wall: true,
+          teamboardView: true
+        });
+      });
+
+      socket.on('admin:auth-ok', () => {
+        socket.emit('admin:request-member-offers');
+      });
+
+      socket.on('admin:auth-fail', () => {
+        showRootMessage(
+          'Connection rejected. Use <code>?secret=</code> (admin password) and keep a bulk session active.'
+        );
+        started = false;
+      });
+
+      socket.on('teamboard:focus', ({ team }) => {
+        applyTeamFocus(team);
+      });
+
+      socket.on('admin:members', (members) => {
+        if (!bulkLayout || focusTeam == null) return;
+        members.forEach((m) => {
+          if (m.team === focusTeam && teamTokenSet.has(m.token)) ensureCell(m.token);
+        });
+        reflow();
+      });
+
+      socket.on('admin:member-joined', ({ token, team }) => {
+        if (!bulkLayout || focusTeam == null) return;
+        if (team === focusTeam && teamTokenSet.has(token)) ensureCell(token);
+      });
+
+      socket.on('admin:member-left', ({ token }) => {
+        if (teamTokenSet.has(token)) {
+          stopReceiving(token);
+          if (bulkLayout) {
+            clearVideo(token);
+          } else {
+            removeCell(token);
+          }
+        }
+      });
+
+      socket.on('admin:camera-toggle', ({ token, active }) => {
+        if (teamTokenSet.has(token) && !active) stopReceiving(token);
+      });
+
+      socket.on('webrtc:offer', async ({ token, socketId, offer, branch }) => {
+        if (branch === 'control') return;
+        if (focusTeam == null || !teamTokenSet.has(token)) return;
+        await handleOffer(token, socketId, offer);
+      });
+
+      socket.on('webrtc:ice-candidate', ({ token, socketId, candidate, branch }) => {
+        if (!candidate || branch === 'control') return;
+        if (focusTeam == null || !teamTokenSet.has(token)) return;
+        if (peers[token]) {
+          peers[token].pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(console.warn);
+        } else {
+          if (!pendingMemberIce[token]) pendingMemberIce[token] = [];
+          pendingMemberIce[token].push(candidate);
+        }
+      });
+
+      socket.on('session:bulk-state', (payload) => {
+        if (!started) return;
+        if (!payload || !payload.active || !payload.slots || !payload.slots.length) {
+          bulkLayout = false;
+          allSlots = [];
+          stopAllPeers();
+          clearWall();
+          focusTeam = null;
+          teamTokenSet = new Set();
+          setWaiting(true);
+          showRootMessage(
+            'No team grid yet. Generate team links in the Control Room, then reload this page.'
+          );
+          return;
+        }
+        allSlots = payload.slots.map((s) => ({
+          token: s.token,
+          team: s.team,
+          player: s.player,
+          slot: s.slot
+        }));
+        bulkLayout = true;
+        if (focusTeam == null) return;
+        const teamSlots = allSlots.filter((s) => s.team === focusTeam);
+        if (teamSlots.length === 0) {
+          stopAllPeers();
+          clearWall();
+          focusTeam = null;
+          teamTokenSet = new Set();
+          setWaiting(true);
+          return;
+        }
+        applyTeamFocus(focusTeam);
+      });
+    }
+
+    async function start() {
+      if (started) return;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        adminSecret = (params.get('secret') || 'admin123').trim();
+        if (!adminSecret) return;
+
+        const res = await fetch(
+          MAIN_ORIGIN + '/api/bulk-session-info?adminSecret=' + encodeURIComponent(adminSecret)
+        );
+        if (!res.ok) {
+          showRootMessage(
+            'Could not load session (unauthorized). Add <code>?secret=YOUR_ADMIN_PASSWORD</code> to the URL.'
+          );
+          return;
+        }
+        const info = await res.json();
+        if (!info.active || !info.slots || !info.slots.length) {
+          showRootMessage(
+            'No team grid yet. Generate team links in the Control Room, then reload this page.'
+          );
+          return;
+        }
+        allSlots = info.slots.map((s) => ({
+          token: s.token,
+          team: s.team,
+          player: s.player,
+          slot: s.slot
+        }));
+        bulkLayout = true;
+        document.getElementById('wall').innerHTML = '';
+        setWaiting(true);
+        started = true;
+        initSocket();
+      } catch (e) {
+        showRootMessage('Could not reach the HTTPS server. Check the URL and firewall.');
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      start();
+    });
+  </script>
+</body>
+</html>
